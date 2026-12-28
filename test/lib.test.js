@@ -34,3 +34,33 @@ test('seed recipes survive an edit', { skip: !fs.existsSync('private/seed.json')
   const s = JSON.parse(fs.readFileSync('private/seed.json'));
   for (const r of Object.values(s.recipes)) for (const it of r.items) { const p = parseLine(lineOf(it, s.ingredients)); a.equal(match(p.name, s.ingredients), it.ing, lineOf(it, s.ingredients)); a.equal(p.unit, it.unit || '', lineOf(it, s.ingredients)); a.equal(p.note, it.note); }
 });
+import { cook } from '../docs/steps.js';
+import { proteinsOf, typesOf, findRecipes } from '../docs/lib.js';
+test('protein and type', () => {
+  const I = { cb: g('Chicken broth'), ch: g('Chicken thighs'), tofu: g('Tofu'), ham: g('Ham'), ss: g('Steak seasoning') };
+  const R = (name, ...i) => ({ name, items: i.map(ing => ({ ing })) });
+  a.deepEqual(proteinsOf(R('Soup', 'cb', 'tofu', 'ss'), I), ['meatless']); a.deepEqual(proteinsOf(R('X', 'ch', 'ham'), I), ['chicken', 'pork']);
+  a.deepEqual(proteinsOf(R('Mystery'), I), []); a.deepEqual(proteinsOf(R('Salmon thing'), I), ['seafood']);
+  a.deepEqual(typesOf(R('Hamburger soup')), ['soup']); a.deepEqual(typesOf(R('Sweet chili wings')), ['other']); a.deepEqual(typesOf(R('Chili oil noodles')), ['pasta']);
+  a.deepEqual(typesOf({ name: 'Chili', types: ['bowl'] }), ['bowl']); a.deepEqual(typesOf({ name: 'Chili', types: [] }), ['other']);
+  const rs = { a: { ...R('A soup', 'ch'), cooked: 5 }, b: R('B soup', 'tofu'), c: { ...R('C tacos', 'ch'), cooked: 2 } };
+  a.deepEqual(findRecipes(rs, I).map(x => x[0]), ['b', 'c', 'a']); a.deepEqual(findRecipes(rs, I, { protein: 'chicken', type: 'soup' }).map(x => x[0]), ['a']);
+  a.deepEqual(findRecipes(rs, I, { q: 'thigh soup' }).map(x => x[0]), ['a']);
+});
+test('ingredients per step', () => {
+  const I = { butter: g('Butter'), garlic: g('Garlic'), beef: g('Ground beef'), broth: g('Beef broth'), pow: g('Chili powder'), bs: g('Brown sugar'), salt: g('Salt'), pep: g('Black pepper', { aliases: ['pepper'] }), gc: g('Green cabbage'), pc: g('Purple cabbage'), soy: g('Soy sauce'), hc: g('Heavy cream', { aliases: ['cream'] }), sc: g('Sour cream') };
+  const R = (items, ...steps) => ({ items: items.map(([ing, qty, unit = '', note = '']) => ({ ing, qty, unit, note })), steps });
+  const u = (r, m) => cook(r, I, m).steps.map(s => s.uses.map(x => `${x.name}:${x.amount}`).join('; '));
+  a.deepEqual(u(R([['butter', 4, 'tbsp'], ['garlic', 3, 'clove']], 'Melt half the butter with 2 garlic cloves.', 'Stir the butter.', 'Add the rest of the butter and the last garlic.')), ['Butter:2 tbsp; Garlic:2 cloves', '', 'Butter:2 tbsp; Garlic:1 clove']);
+  const c = R([['beef', 2, 'lb'], ['pow', 2.5, 'tbsp'], ['broth', 1, 'cup'], ['bs', 1, 'tbsp']], 'Mix the beef with 1½ tbsp of the chili powder.', 'Brown the beef 5 min.', 'Add everything else, with the rest of the chili powder.');
+  a.deepEqual(u(c), ['Ground beef:2 lb; Chili powder:1½ tbsp', '', 'Chili powder:1 tbsp; Beef broth:1 cup; Brown sugar:1 tbsp']);
+  a.equal(cook(c, I, 2).steps[0].text, 'Mix the beef with 3 tbsp of the chili powder.'); a.match(u(c, 2)[0], /4 lb; Chili powder:3 tbsp/); a.equal(cook(c, I, 2).steps[1].text, 'Brown the beef 5 min.');
+  a.deepEqual(u(R([['gc', 2, 'cup'], ['pc', 1, 'cup'], ['salt', null], ['pep', null]], 'Toss the cabbage.', 'Season it.')), ['Green cabbage:2 cups; Purple cabbage:1 cup', 'Salt:; Black pepper:']);
+  a.deepEqual(u(R([['hc', 1, 'cup'], ['sc', 2, 'cup'], ['soy', 1, 'tbsp']], 'Add cream and soy.', 'Stir in sour cream.')), ['Heavy cream:1 cup; Soy sauce:1 tbsp', 'Sour cream:2 cups']);
+  const x = cook(R([['butter', 1, 'cup'], ['garlic', 1, 'clove', 'to serve']], 'Heat oven.', 'Eat.'), I); a.deepEqual([x.extra.map(e => e.name), x.steps[1].uses.map(e => e.name)], [['Butter'], ['Garlic']]);
+  a.deepEqual(cook({ items: [], steps: [] }, I), { steps: [], extra: [] });
+});
+test('every starter recipe step names its ingredients', { skip: !fs.existsSync('private/seed.json') }, () => {
+  const s = JSON.parse(fs.readFileSync('private/seed.json'));
+  for (const r of Object.values(s.recipes)) if (r.steps.length) for (const m of [1, 1.5, 2]) a.deepEqual(cook(r, s.ingredients, m).extra.map(x => x.name), [], r.name);
+});

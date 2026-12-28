@@ -1,13 +1,15 @@
-import { connect, demo } from './db.js?v=2';
-import { STORES, slug, amount, multipliers, defaultMult, match, parseLine, lineOf, buildList, sections, unitOf } from './lib.js?v=2';
-import { morph } from './morph.js?v=2';
+import { connect, demo } from './db.js?v=4';
+import { STORES, slug, amount, multipliers, defaultMult, match, parseLine, lineOf, buildList, sections, unitOf, PROTEINS, TYPES, proteinsOf, typesOf, findRecipes } from './lib.js?v=4';
+import { morph } from './morph.js?v=4';
+import { cook } from './steps.js?v=4';
+import { icon, emojiText } from './icons.js?v=4';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const safeUrl = u => /^(https:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(u || '') ? u : '';
 let hold, drag, card, draft0 = '';
 let db, user, ready = {}, D = { recipes: {}, ingredients: {}, state: {} };
-let tab = 'recipes', store = '', query = '', over = null, draft = null, walked = {}, failed = false;
+let tab = 'recipes', store = '', query = '', over = null, draft = null, walked = {}, failed = false, find = null; // find: {q, protein, type} while the search is open
 
 const cur = () => D.state.current || {}, aisles = () => D.state.layout?.aisles || [];
 const list = () => buildList({ recipes: D.recipes, ingredients: D.ingredients, state: cur() });
@@ -38,18 +40,24 @@ document.addEventListener('error', e => { if (e.target.tagName === 'IMG') { brok
 const seg = (act, opts, on) => `<div class="seg">${opts.map(([v, l]) => `<button data-do="${act}" data-v="${v}" class="${v == on ? 'on' : ''}" aria-pressed="${v == on}">${l}</button>`).join('')}</div>`;
 const mults = (rid, m) => `<div class="seg">${multipliers(D.recipes[rid].serves || 4).map(x => `<button data-do="mult" data-id="${rid}" data-v="${x}" class="${x == m ? 'on' : ''}" aria-pressed="${x == m}">${x}x</button>`).join('')}</div>`;
 const isMatch = rid => Object.values(cur().votes || {}).filter(v => v[rid] === 1).length > 1;
-const row = (r, act, off) => `<div data-key="${r.id}" class="row ${off ? 'off' : ''}" data-hold="${r.id}"><button class="hit" data-do="${act}" data-id="${r.id}" aria-pressed="${!!off}"><em>${esc(r.emoji || '🛒')}</em><span class="t">${esc(r.name)}<small>${[esc(r.label), r.recipes.map(x => D.recipes[x].emoji).join(' ')].filter(Boolean).join(' · ')}</small></span><span class="box">${off ? '✓' : ''}</span></button><button class="more" data-do="item" data-id="${r.id}" aria-label="Edit ${esc(r.name)}">⋯</button></div>`;
+const row = (r, act, off) => `<div data-key="${r.id}" class="row ${off ? 'off' : ''}" data-hold="${r.id}"><button class="hit" data-do="${act}" data-id="${r.id}" aria-pressed="${!!off}"><em>${icon(r)}</em><span class="t">${esc(r.name)}<small>${[esc(r.label), r.recipes.map(x => D.recipes[x].emoji).join(' ')].filter(Boolean).join(' · ')}</small></span><span class="box">${off ? '✓' : ''}</span></button><button class="more" data-do="item" data-id="${r.id}" aria-label="Edit ${esc(r.name)}">⋯</button></div>`;
 
 /* ---------- tabs ---------- */
+const found = (f = find || {}) => findRecipes(D.recipes, D.ingredients, f);
+// Only offers buttons that lead somewhere, given everything else that's chosen.
+const facet = (k, all, of) => { const n = new Set(found({ ...find, [k]: '' }).flatMap(([, r]) => of(r))), show = Object.keys(all).filter(x => n.has(x) || find[k] === x);
+  return show.length ? `<div class="chips line" data-key="${k}">${show.map(x => `<button data-key="${x}" data-do="facet" data-id="${k}" data-v="${x}" class="${find[k] === x ? 'on' : ''}" aria-pressed="${find[k] === x}">${all[x]}</button>`).join('')}</div>` : ''; };
+const finder = () => `<div data-key="finder"><input class="in" id="rq" type="search" placeholder="Name or ingredient" aria-label="Search recipes" value="${esc(find.q)}" autocomplete="off" enterkeyhint="search" style="margin-bottom:10px">${facet('protein', PROTEINS, r => proteinsOf(r, D.ingredients))}${facet('type', TYPES, typesOf)}</div>`;
 function recipesTab() {
   const meals = cur().meals || {}, week = Object.entries(cur().week || {}).filter(([id]) => D.recipes[id]);
-  const all = byName(D.recipes).sort((a, b) => isMatch(b[0]) - isMatch(a[0]));
-  return `<div class="top"><h1>Recipes</h1><button class="round" data-do="swipe" aria-label="Swipe to agree">💛</button><button class="round" data-do="new" aria-label="Add recipe">＋</button></div>
-  ${week.length ? `<div class="week">${week.map(([id]) => `<button data-do="open" data-id="${id}">${esc(D.recipes[id].emoji)} ${esc(D.recipes[id].name)}</button>`).join('')}</div>` : ''}
-  <div class="grid">${all.map(([id, r]) => { const m = meals[id]; return `<div data-key="${id}" class="tile ${m ? 'on' : ''}"><button class="pic" data-do="open" data-id="${id}" aria-label="Open ${esc(r.name)}">${pic(r).replace(/^<div class="pic">|<\/div>$/g, '')}</button>${isMatch(id) ? '<span class="love">💛</span>' : ''}<button class="add" data-do="meal" data-id="${id}" aria-label="${m ? 'Remove' : 'Add'} ${esc(r.name)}">${m ? '✓' : '+'}</button><button class="name" data-do="open" data-id="${id}">${esc(r.name)}${r.items?.length ? '' : ' ✏️'}</button>${m ? mults(id, m) : ''}</div>`; }).join('')}</div>`;
+  const all = found().sort((a, b) => isMatch(b[0]) - isMatch(a[0]));
+  return `<div class="top"><h1>Recipes</h1><button class="round ${find ? 'on' : ''}" data-do="find" aria-label="${find ? 'Close search' : 'Search and filter'}" aria-expanded="${!!find}">${find ? '✕' : '🔍'}</button><button class="round" data-do="swipe" aria-label="Swipe to agree">💛</button><button class="round" data-do="new" aria-label="Add recipe">＋</button></div>
+  ${find ? finder() : ''}${week.length && !find ? `<div data-key="week" class="week">${week.map(([id]) => `<button data-do="open" data-id="${id}">${esc(D.recipes[id].emoji)} ${esc(D.recipes[id].name)}</button>`).join('')}</div>` : ''}
+  ${all.length ? '' : '<div data-key="none" class="center" style="min-height:40dvh"><b>🤷</b></div>'}<div data-key="grid" class="grid">${all.map(([id, r]) => { const m = meals[id]; return `<div data-key="${id}" class="tile ${m ? 'on' : ''}"><button class="pic" data-do="open" data-id="${id}" aria-label="Open ${esc(r.name)}">${pic(r).replace(/^<div class="pic">|<\/div>$/g, '')}</button>${isMatch(id) ? '<span class="love">💛</span>' : ''}<button class="add" data-do="meal" data-id="${id}" aria-label="${m ? 'Remove' : 'Add'} ${esc(r.name)}">${m ? '✓' : '+'}</button><button class="name" data-do="open" data-id="${id}">${esc(r.name)}${r.items?.length ? '' : ' ✏️'}</button>${m ? mults(id, m) : ''}</div>`; }).join('')}</div>`;
 }
+const aisleRank = r => { const i = aisles().findIndex(a => a.id === r.aisle); return i < 0 ? 99 : i; };
 function checkScreen() {
-  const l = list(), grp = (g, t) => { const x = l.filter(r => r.group === g).sort((a, b) => a.name.localeCompare(b.name)); return x.length ? `<h2>${t}${g === 'check' && x.some(r => !r.have) ? '<button class="all" data-do="haveall">✓ Have all</button>' : ''}</h2><div class="rows">${x.map(r => row(r, 'have', r.have)).join('')}</div>` : ''; };
+  const l = list(), grp = (g, t) => { const x = l.filter(r => r.group === g).sort((a, b) => aisleRank(a) - aisleRank(b) || a.name.localeCompare(b.name)); return x.length ? `<h2>${t}${g === 'check' && x.some(r => !r.have) ? '<button class="all" data-do="haveall">✓ Have all</button>' : ''}</h2><div class="rows">${x.map(r => row(r, 'have', r.have)).join('')}</div>` : ''; };
   return `<div class="top"><h1>Got any of these?</h1></div>${grp('check', '🫙 Staples')}${grp('weekly', '🔁 Weekly')}${grp('rest', '🧺 The rest')}`;
 }
 function runScreen() {
@@ -73,29 +81,30 @@ function itemsTab() {
   return `<div class="top"><h1>Ingredients</h1><button class="round" data-do="aisles" aria-label="Aisle order">🗺️</button><button class="round" data-do="newitem" aria-label="Add ingredient">＋</button></div>
   <input class="in" id="q" type="search" placeholder="🔍" aria-label="Search" value="${esc(query)}" autocomplete="off">
   <div class="chips line" style="margin-top:12px">${Object.entries(f).map(([k, l]) => `<button data-do="filter" data-v="${k}" class="${(itemsTab.f || '') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-  <div class="rows">${show.map(([id, g]) => `<div data-key="${id}" class="row"><button class="hit" data-do="item" data-id="${id}"><em>${esc(g.emoji || '🛒')}</em><span class="t">${esc(g.name)}<small>${esc(aisles().find(a => a.id === g.aisle)?.name || '❓')}${g.stores?.[0] && g.stores[0] !== 'stater' ? ' · ' + STORES[g.stores[0]].name : ''}</small></span><span style="padding-right:12px">${tag(g)}</span></button></div>`).join('')}</div>`;
+  ${[...aisles(), { id: '', emoji: '❓', name: 'Which aisle?' }].map(a => [a, show.filter(([, g]) => a.id ? g.aisle === a.id : !aisles().some(x => x.id === g.aisle))]).filter(x => x[1].length).map(([a, l]) => `<h2 data-key="h-${a.id}">${esc(a.emoji)} ${esc(a.name)}</h2><div data-key="g-${a.id}" class="rows">${l.map(([id, g]) => `<div data-key="${id}" class="row"><button class="hit" data-do="item" data-id="${id}"><em>${icon(g)}</em><span class="t">${esc(g.name)}${g.stores?.[0] && g.stores[0] !== 'stater' ? `<small>${STORES[g.stores[0]].name}</small>` : ''}</span><span style="padding-right:12px">${tag(g)}</span></button></div>`).join('')}</div>`).join('')}`;
 }
 
 // The chosen multiplier, unless the recipe's portions changed and it no longer applies.
 const pickMult = id => { const s = D.recipes[id].serves || 4, ok = x => multipliers(s).includes(x) && x; return ok(cur().meals?.[id]) || ok(over?.m) || ok(cur().week?.[id]) || defaultMult(s); };
 
 /* ---------- sheets ---------- */
+const useRow = u => `<li><em>${icon(u)}</em><span>${esc(u.name)}${u.note ? ` <small>${esc(u.note)}</small>` : ''}</span><b>${esc(u.amount)}</b></li>`;
 const sheets = {
   recipe({ id }) {
     const r = D.recipes[id]; if (!r) return '';
-    const on = cur().meals?.[id], m = pickMult(id);
+    const on = cur().meals?.[id], m = pickMult(id), body = cook(r, D.ingredients, m), folded = over.open ?? !body.steps.length;
     return `<div class="sheet full"><div class="top"><button class="round" data-do="close" aria-label="Back">‹</button><span style="flex:1"></span>${safeUrl(r.url) ? `<a class="round" style="text-decoration:none" href="${esc(r.url)}" target="_blank" rel="noopener" aria-label="Original recipe">🔗</a>` : ''}<button class="round" data-do="edit" data-id="${id}" aria-label="Edit">✏️</button></div>
     <div class="hero">${pic(r)}</div><h1 style="margin:14px 0 10px">${esc(r.name)}</h1>
     <div class="flex"><div style="flex:1">${mults(id, m)}</div><b>🍽️ ${amount((r.serves || 4) * m)}</b></div>
     <button class="go" style="margin-top:14px" data-do="meal" data-id="${id}">${on ? '✓ Added' : 'Add'}</button>
-    ${r.items?.length ? `<h2>Ingredients</h2><ul class="need">${r.items.map(i => { const g = D.ingredients[i.ing] || { name: i.ing }; return `<li><em>${esc(g.emoji || '')}</em><span>${esc(g.name)}${i.note ? `<small style="color:var(--soft)"> ${esc(i.note)}</small>` : ''}</span><b>${amount(i.qty == null ? null : i.qty * m, i.unit)}</b></li>`; }).join('')}</ul>` : `<button class="plain" data-do="edit" data-id="${id}">✏️ Add ingredients</button>`}
-    ${r.steps?.length ? `<h2>Steps</h2><ol class="steps">${r.steps.map((s, i) => `<li data-do="step" data-id="${id}" data-v="${i}" class="${walked[id + i] ? 'off' : ''}">${esc(s)}</li>`).join('')}</ol>` : ''}</div>`;
+    ${body.steps.length ? `<ol class="steps">${body.extra.length ? `<li class="also"><div>Also<ul class="uses">${body.extra.map(useRow).join('')}</ul></div></li>` : ''}${body.steps.map((s, i) => `<li data-do="step" data-id="${id}" data-v="${i}" class="${walked[id + i] ? 'off' : ''}"><div>${esc(s.text)}${s.uses.length ? `<ul class="uses">${s.uses.map(useRow).join('')}</ul>` : ''}</div></li>`).join('')}</ol>` : ''}
+    ${r.items?.length ? `<button class="fold" data-do="fold" aria-expanded="${folded}">🧺&nbsp; Ingredients<span>${folded ? '▴' : '▾'}</span></button>${folded ? `<ul class="uses">${cook({ ...r, steps: [] }, D.ingredients, m).extra.map(useRow).join('')}</ul>` : ''}` : `<button class="plain" data-do="edit" data-id="${id}">✏️ Add ingredients</button>`}</div>`;
   },
   item({ id }) {
     const g = D.ingredients[id]; if (!g) return '';
     const s0 = g.stores?.[0] || 'stater', used = Object.values(D.recipes).filter(r => r.items?.some(i => i.ing === id));
     const onList = list().some(r => r.id === id && !r.have);
-    return `<div class="sheet"><div class="flex"><input class="in" style="width:66px;font-size:28px;text-align:center;padding:4px" data-field="emoji" value="${esc(g.emoji)}" aria-label="Emoji"><input class="in" data-field="name" value="${esc(g.name)}" aria-label="Name"><button class="round" data-do="close" aria-label="Done">✓</button></div>
+    return `<div class="sheet"><div class="flex"><span class="emo"><input class="in" data-field="emoji" value="${esc(emojiText(g))}" aria-label="Emoji">${emojiText(g) ? '' : icon(g)}</span><input class="in" data-field="name" value="${esc(g.name)}" aria-label="Name"><button class="round" data-do="close" aria-label="Done">✓</button></div>
     ${s0 === 'stater' ? `<h2>Aisle</h2><div class="chips">${aisles().map(a => `<button data-do="aisle" data-v="${a.id}" class="${a.id === g.aisle ? 'on' : ''}">${a.num ? esc(a.num) + ' ' : ''}${esc(a.emoji)} ${esc(a.name)}</button>`).join('')}</div>` : ''}
     <h2>Buy at</h2><div class="chips">${Object.entries(STORES).map(([k, s]) => `<button data-do="buyat" data-v="${k}" class="${k === s0 ? 'on' : ''}">${s.name}</button>`).join('')}</div>
     <h2>Also sold at</h2><div class="chips">${Object.entries(STORES).filter(([k]) => k !== s0).map(([k, s]) => `<button data-do="also" data-v="${k}" class="${g.stores?.includes(k) ? 'on' : ''}" aria-pressed="${!!g.stores?.includes(k)}">${s.name}</button>`).join('')}</div>
@@ -108,7 +117,7 @@ const sheets = {
     const q = (over.q || '').trim(), p = parseLine(q), hit = p.name && match(p.name, D.ingredients), l = p.name.toLowerCase();
     const near = l ? byName(D.ingredients).filter(([, g]) => [g.name, ...(g.aliases || [])].some(n => n.toLowerCase().includes(l))).sort((a, b) => (b[0] === hit) - (a[0] === hit)).slice(0, 6) : [];
     return `<div class="sheet" style="min-height:60dvh"><div class="flex"><input class="in" id="addq" placeholder="Milk" aria-label="Add an item" value="${esc(over.q || '')}" autocomplete="off" enterkeyhint="done"><button class="round" data-do="close" aria-label="Close">✕</button></div>
-    <div class="rows" style="margin-top:12px">${near.map(([id, g]) => `<div class="row"><button class="hit" data-do="addex" data-id="${id}"><em>${esc(g.emoji)}</em><span class="t">${esc(g.name)}</span><b style="padding-right:14px;font-size:24px;color:var(--go)">+</b></button></div>`).join('')}${p.name && !hit ? `<div class="row"><button class="hit" data-do="addnew"><em>✨</em><span class="t">${esc(p.name)}</span><b style="padding-right:14px;font-size:24px;color:var(--go)">+</b></button></div>` : ''}</div></div>`;
+    <div class="rows" style="margin-top:12px">${near.map(([id, g]) => `<div class="row"><button class="hit" data-do="addex" data-id="${id}"><em>${icon(g)}</em><span class="t">${esc(g.name)}</span><b style="padding-right:14px;font-size:24px;color:var(--go)">+</b></button></div>`).join('')}${p.name && !hit ? `<div class="row"><button class="hit" data-do="addnew"><em>✨</em><span class="t">${esc(p.name)}</span><b style="padding-right:14px;font-size:24px;color:var(--go)">+</b></button></div>` : ''}</div></div>`;
   },
   aisles() {
     return `<div class="sheet full"><div class="top"><h1>Aisle order</h1><button class="round" data-do="close" aria-label="Done">✓</button></div><div id="aisles">${aisles().map((a, i) => `<div class="ed" data-key="${a.id}" data-i="${i}"><button class="drag" aria-label="Move ${esc(a.name)}; use arrow keys">☰</button><input class="in" style="flex:none;width:62px;text-align:center" data-a="num" placeholder="#" inputmode="numeric" aria-label="Aisle number" value="${esc(a.num)}"><input class="in" style="flex:none;width:58px;text-align:center;padding:4px;font-size:24px" data-a="emoji" aria-label="Emoji" value="${esc(a.emoji)}"><input class="in" data-a="name" aria-label="Name" value="${esc(a.name)}">${Object.values(D.ingredients).some(g => g.aisle === a.id) ? '' : `<button class="x" data-do="delaisle" data-v="${i}" aria-label="Delete">✕</button>`}</div>`).join('')}</div><button class="plain" data-do="newaisle">＋ Aisle</button></div>`;
@@ -128,13 +137,14 @@ const sheets = {
     return `<div class="sheet full"><div class="top"><button class="round" data-do="close" aria-label="Cancel">✕</button><h1></h1><button class="go" style="width:auto;min-height:46px" data-do="save">Save</button></div>
     <div class="flex"><label class="round" style="width:78px;height:78px;border-radius:20px;overflow:hidden;cursor:pointer" aria-label="Photo">${safeUrl(d.img) ? `<img src="${esc(d.img)}" alt="" style="width:100%;height:100%;object-fit:cover" referrerpolicy="no-referrer">` : '📷'}<input type="file" id="photo" accept="image/*" hidden></label><div style="flex:1"><input class="in" data-d="name" placeholder="Name" aria-label="Name" value="${esc(d.name)}"></div></div>
     <div class="flex" style="margin-top:10px"><input class="in" style="width:66px;font-size:28px;text-align:center;padding:4px" data-d="emoji" aria-label="Emoji" value="${esc(d.emoji)}"><span style="flex:1;text-align:right;font-weight:700">Portions</span><button class="round" data-do="serves" data-v="-1" aria-label="Fewer">−</button><b style="min-width:28px;text-align:center;font-size:22px">${d.serves}</b><button class="round" data-do="serves" data-v="1" aria-label="More">+</button></div>
-    <h2>Ingredients</h2><div>${d.lines.map((l, i) => { const p = parseLine(l), id = match(p.name, D.ingredients); return `<div class="ed"><em>${id ? esc(D.ingredients[id].emoji) : p.name ? '✨' : ''}</em><input class="in" data-line="${i}" value="${esc(l)}" placeholder="2 cups rice" aria-label="Ingredient ${i + 1}" enterkeyhint="next"><button class="x" data-do="delline" data-v="${i}" aria-label="Remove">✕</button></div>`; }).join('')}</div><button class="plain" data-do="newline">＋ Ingredient</button>
+    <h2>Type</h2><div class="chips">${Object.entries(TYPES).filter(([k]) => k !== 'other').map(([k, l]) => { const on = typesOf(draftRecipe()).includes(k); return `<button data-do="type" data-v="${k}" class="${on ? 'on' : ''}" aria-pressed="${on}">${l}</button>`; }).join('')}</div>
+    <h2>Ingredients</h2><div>${d.lines.map((l, i) => { const p = parseLine(l), id = match(p.name, D.ingredients); return `<div class="ed"><em>${id ? icon(D.ingredients[id]) : p.name ? '✨' : ''}</em><input class="in" data-line="${i}" value="${esc(l)}" placeholder="2 cups rice" aria-label="Ingredient ${i + 1}" enterkeyhint="next"><button class="x" data-do="delline" data-v="${i}" aria-label="Remove">✕</button></div>`; }).join('')}</div><button class="plain" data-do="newline">＋ Ingredient</button>
     <h2>Steps</h2><textarea class="in" style="min-height:220px" data-d="steps" placeholder="One step per line" aria-label="Steps, one per line">${esc(d.steps)}</textarea>
     <h2>Link</h2><input class="in" data-d="url" type="url" aria-label="Link" value="${esc(d.url)}">${d.id ? '<button class="plain danger" style="margin-top:16px" data-do="delrecipe">Delete recipe</button>' : ''}</div>`;
   },
   swipe() {
-    const mine = cur().votes?.[user.id] || {}, next = byName(D.recipes).find(([id]) => !(id in mine));
-    if (next) { const [id, r] = next; return `<div class="sheet full" style="display:flex;flex-direction:column"><div class="top"><button class="round" data-do="close" aria-label="Close">✕</button></div><div class="swipe"><div class="card" data-key="${id}" data-card="${id}">${pic(r)}<p>${esc(r.name)}</p></div></div><div class="vote"><button data-do="vote" data-id="${id}" data-v="0" aria-label="No">✕</button><button data-do="vote" data-id="${id}" data-v="1" aria-label="Yes">💛</button></div></div>`; }
+    const mine = cur().votes?.[user.id] || {}, next = found().find(([id]) => !(id in mine));
+    if (next) { const [id, r] = next; return `<div class="sheet full" style="display:flex;flex-direction:column"><div class="top"><button class="round" data-do="close" aria-label="Close">✕</button>${find?.protein || find?.type ? `<b style="font-size:26px">${[PROTEINS[find.protein], TYPES[find.type]].filter(Boolean).map(x => x.split(' ')[0]).join(' ')}</b>` : ''}</div><div class="swipe"><div class="card" data-key="${id}" data-card="${id}">${pic(r)}<p>${esc(r.name)}</p></div></div><div class="vote"><button data-do="vote" data-id="${id}" data-v="0" aria-label="No">✕</button><button data-do="vote" data-id="${id}" data-v="1" aria-label="Yes">💛</button></div></div>`; }
     const hits = byName(D.recipes).filter(([id]) => isMatch(id));
     return `<div class="sheet full"><div class="top"><button class="round" data-do="close" aria-label="Close">✕</button><h1>Matches</h1><button class="round" data-do="revote" aria-label="Start over">↺</button></div>${hits.length ? `<div class="rows">${hits.map(([id, r]) => `<div class="row ${cur().meals?.[id] ? 'off' : ''}"><button class="hit" data-do="meal" data-id="${id}"><em>${esc(r.emoji)}</em><span class="t" style="text-decoration:none;color:inherit">${esc(r.name)}</span><span class="box">${cur().meals?.[id] ? '✓' : ''}</span></button></div>`).join('')}</div>` : '<div class="center"><b>⏳</b></div>'}</div>`;
   },
@@ -165,9 +175,11 @@ const refresh = () => { render(); if (over) sheet(); };
 
 /* ---------- actions ---------- */
 const sure = (text, yes, ok = 'Delete') => { const back = over; open('sure', { text, yes, back, ok }); };
-const startDraft = (r = {}, id) => { draft = { id, name: r.name || '', emoji: r.emoji || '🍽️', serves: r.serves || 4, url: r.url || '', img: r.img || '', lines: (r.items || []).map(i => lineOf(i, D.ingredients)), steps: (r.steps || []).join('\n'), info: r.info || {} }; if (!draft.lines.length) draft.lines = ['']; draft0 = r.info ? '' : JSON.stringify(draft); open('edit'); };
+// What's being typed, as a recipe, so its type can be guessed live.
+const draftRecipe = () => ({ name: draft.name, types: draft.types, items: draft.lines.map(l => ({ ing: match(parseLine(l).name, D.ingredients) })) });
+const startDraft = (r = {}, id) => { draft = { id, name: r.name || '', emoji: r.emoji || '🍽️', serves: r.serves || 4, url: r.url || '', img: r.img || '', lines: (r.items || []).map(i => lineOf(i, D.ingredients)), steps: (r.steps || []).join('\n'), types: r.types, cooked: r.cooked, info: r.info || {} }; if (!draft.lines.length) draft.lines = ['']; draft0 = r.info ? '' : JSON.stringify(draft); open('edit'); };
 const newIngredient = (name, o = {}) => ({ name: name[0].toUpperCase() + name.slice(1), emoji: o.emoji || '🛒', aisle: aisles().some(a => a.id === o.aisle) ? o.aisle : '', mode: ['buy', 'check', 'never'].includes(o.mode) ? o.mode : 'buy', weekly: false, weeklyQty: '', aliases: [], stores: o.stores?.filter(s => STORES[s]).length ? o.stores.filter(s => STORES[s]) : ['stater', 'walmart'] });
-const addExtra = (id, qty = '') => { set({ [`extra.${id}`]: qty, [`have.${id}`]: null, [`done.${id}`]: null }); toast(`${D.ingredients[id]?.emoji || '✨'} Added`); };
+const addExtra = (id, qty = '') => { set({ [`extra.${id}`]: qty, [`have.${id}`]: null, [`done.${id}`]: null }); toast(`${emojiText(D.ingredients[id])} Added`.trim()); };
 // Two names for one thing: move every use of the first onto the second.
 function merge(from, to) {
   const g = D.ingredients[from], t = D.ingredients[to], c = {};
@@ -211,7 +223,7 @@ function saveDraft() {
     items.push({ ing: id, qty: p.qty, unit: p.unit, note: p.note });
   }
   const id = d.id || freeId(d.name, D.recipes), old = D.recipes[id]?.serves;
-  put('recipes', id, { name: d.name.trim(), emoji: d.emoji.trim() || '🍽️', serves: d.serves, url: d.url.trim(), img: d.img, items, steps: d.steps.split('\n').map(s => s.trim()).filter(Boolean) });
+  put('recipes', id, { name: d.name.trim(), emoji: d.emoji.trim() || '🍽️', serves: d.serves, url: d.url.trim(), img: d.img, items, steps: d.steps.split('\n').map(s => s.trim()).filter(Boolean), ...(d.types && { types: d.types }), ...(d.cooked && { cooked: d.cooked }) });
   if (old && old !== d.serves) { const c = {}; for (const k of ['meals', 'week']) if (cur()[k]?.[id]) c[`${k}.${id}`] = defaultMult(d.serves); if (Object.keys(c).length) set(c); }
   open('recipe', { id });
 }
@@ -224,16 +236,19 @@ const act = {
   new: () => open('intake'), blank: () => startDraft(), edit: (v, id) => startDraft(D.recipes[id], id),
   meal: (v, id) => set({ [`meals.${id}`]: cur().meals?.[id] ? null : (over?.k === 'recipe' ? pickMult(id) : defaultMult(D.recipes[id].serves || 4)) }),
   mult: (v, id) => { if (over?.k === 'recipe') over.m = +v; if (cur().meals?.[id]) set({ [`meals.${id}`]: +v }); else sheet(); },
+  fold: () => { over.open = !(over.open ?? !D.recipes[over.id].steps?.length); sheet(); },
   step: (v, id) => { walked[id + v] = !walked[id + v]; sheet(); },
   have: (v, id) => set({ [`have.${id}`]: cur().have?.[id] ? null : true }),
   haveall: () => set(Object.fromEntries(list().filter(r => r.group === 'check').map(r => [`have.${r.id}`, true]))),
-  done: (v, id) => { const was = cur().done?.[id]; set({ [`done.${id}`]: was ? null : true }); if (!was) toast(`${D.ingredients[id].emoji} ${D.ingredients[id].name}`, () => set({ [`done.${id}`]: null })); },
+  done: (v, id) => { const was = cur().done?.[id]; set({ [`done.${id}`]: was ? null : true }); if (!was) toast(`${emojiText(D.ingredients[id])} ${D.ingredients[id].name}`.trim(), () => set({ [`done.${id}`]: null })); },
   phase: v => { set({ phase: v }); scrollTo(0, 0); }, store: v => { store = v; render(); }, walmart: v => set({ walmart: !!v }), filter: v => { itemsTab.f = v; render(); },
   end: v => {
     const extra = {}; if (v === 'keep') for (const r of list()) if (!r.have && !r.done && !(r.weekly && !r.parts.length && r.extra == null)) extra[r.id] = r.label;
+    const meals = Object.keys(cur().meals || {}).filter(id => D.recipes[id]), was = meals.map(id => [id, D.recipes[id].cooked ?? null]), today = Date.now();
+    meals.forEach(id => patch('recipes', id, { cooked: today }));
     const old = structuredClone(cur()), week = Object.keys(cur().meals || {}).length ? cur().meals : cur().week || {};
     put('state', 'current', { week, extra, meals: {}, have: {}, done: {}, votes: {}, phase: 'check' });
-    tab = 'recipes'; close(); render(); scrollTo(0, 0); toast('🎉 Done', () => put('state', 'current', old));
+    tab = 'recipes'; close(); render(); scrollTo(0, 0); toast('🎉 Done', () => { put('state', 'current', old); was.forEach(([id, cooked]) => D.recipes[id] && patch('recipes', id, { cooked })); });
   },
   aisle: v => { patch('ingredients', over.id, { aisle: v }); toast('Aisle saved'); },
   buyat: v => patch('ingredients', over.id, { stores: [v, ...(D.ingredients[over.id].stores || []).filter(s => s !== v)] }),
@@ -249,6 +264,9 @@ import: () => {
     const u = t.match(/https?:\/\/\S+/)?.[0] || (/^[\w-]+(\.[\w-]+)+\/\S*$/.test(t) ? 'https://' + t : '');
     runImport(u && t.length - u.length < 150 ? { url: u } : { text: t }); // a long paste that happens to contain a link is still a recipe
   },
+  type: v => { const t = typesOf(draftRecipe()).filter(x => x !== 'other'); draft.types = t.includes(v) ? t.filter(x => x !== v) : [...t, v]; sheet(); },
+  find: () => { find = find ? null : { q: '', protein: '', type: '' }; scrollTo(0, 0); render(); },
+  facet: (v, k) => { find[k] = find[k] === v ? '' : v; render(); },
   serves: v => { draft.serves = Math.max(1, Math.min(40, draft.serves + +v)); sheet(); },
   newline: () => { draft.lines.push(''); sheet(); $(`[data-line="${draft.lines.length - 1}"]`).focus(); }, delline: v => { draft.lines.splice(v, 1); sheet(); }, save: saveDraft,
   delrecipe: () => { const id = draft.id; sure('Delete ' + D.recipes[id].name + '?', () => { del('recipes', id); set({ [`meals.${id}`]: null, [`week.${id}`]: null }); close(); }); },
@@ -264,10 +282,11 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'q') { query = t.value; render(); }
+  else if (t.id === 'rq') { if (find) { find.q = t.value; render(); } }
   else if (t.id === 'addq') { over.q = t.value; sheet(); }
   else if (t.id === 'src') over.src = t.value;
   else if (t.dataset.d) draft[t.dataset.d] = t.value;
-  else if (t.dataset.line) { draft.lines[t.dataset.line] = t.value; const n = parseLine(t.value).name, id = match(n, D.ingredients); t.previousElementSibling.textContent = id ? D.ingredients[id].emoji : n ? '✨' : ''; }
+  else if (t.dataset.line) { draft.lines[t.dataset.line] = t.value; const n = parseLine(t.value).name, id = match(n, D.ingredients); t.previousElementSibling.innerHTML = id ? icon(D.ingredients[id]) : n ? '✨' : ''; }
 });
 document.addEventListener('change', async e => {
   const t = e.target;
@@ -278,6 +297,7 @@ document.addEventListener('change', async e => {
   else if (t.id === 'shots' && t.files.length) { const fs = [...t.files].slice(0, 4); t.value = ''; try { runImport({ images: await Promise.all(fs.map(f => shrink(f, 1600))) }); } catch { toast('Can’t open that photo'); } }
 });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && ['q', 'rq'].includes(e.target.id)) e.target.blur(); // hides the keyboard
   if (e.key === 'Enter' && e.target.id === 'addq') { const n = parseLine(over.q || '').name, id = n && match(n, D.ingredients); if (id) act.addex('', id); else if (n) act.addnew(); }
   if (e.key === 'Enter' && e.target.dataset.line) { e.preventDefault(); act.newline(); }
   if (e.key === 'Escape' && over && !over.busy) over.k === 'sure' ? act.no() : act.close();
@@ -315,6 +335,8 @@ db.onUser(u => {
   user = u; ready = {}; over = null; sheet(); render(); if (!u) return;
   db.listen((c, docs, cached) => {
     D[c] = docs; ready[c] = true;
+    // First sign-in, or newer starter recipes to bring in.
+    if (c === 'state' && docs.current && (docs.layout?.v || 1) < 2 && !cached && !settingUp) settingUp = db.setup().catch(console.error);
     if (c === 'state' && !docs.current && !cached && !settingUp) settingUp = db.setup().catch(e => { failed = true; console.error(e); render(); });
     refresh();
   }, e => { console.error(e); if (user && e.code === 'permission-denied') { db.signOut(); setTimeout(() => toast('This account isn’t on the list'), 300); } });

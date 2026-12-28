@@ -1,5 +1,5 @@
 // Data layer. Live = Firebase. Demo (?demo on localhost) = this browser only.
-import { firebaseConfig } from './config.js?v=2';
+import { firebaseConfig } from './config.js?v=4';
 export const demo = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('demo');
 const V = 'https://www.gstatic.com/firebasejs/13.5.1/firebase-';
 const COLLS = ['recipes', 'ingredients', 'state'];

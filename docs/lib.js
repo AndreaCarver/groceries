@@ -99,3 +99,45 @@ export function sections(rows, aisles, useWalmart) {
   for (const s of Object.keys(STORES).slice(1)) { const x = rows.filter(r => storeOf(r) === s); if (x.length) out.push({ store: s, rows: x.sort(byName) }); }
   return out;
 }
+
+export const PROTEINS = { chicken: '🐔 Chicken', turkey: '🦃 Turkey', beef: '🥩 Beef', pork: '🐖 Pork', seafood: '🐟 Seafood', meatless: '🌱 Meatless' };
+export const TYPES = { pasta: '🍝 Pasta', soup: '🍲 Soup', sandwich: '🥪 Sandwich', bowl: '🍚 Bowl', mexican: '🌮 Mexican', pizza: '🍕 Pizza', side: '🥗 Side', other: '🍽️ Other' };
+const MEAT = {
+  chicken: /\bchicken\b/, turkey: /\bturkey\b/, beef: /\b(beef|steak|brisket)\b/,
+  pork: /\b(pork|bacon|ham|sausage|salami|pepperoni|prosciutto|chorizo|carnitas|pancetta)\b/,
+  seafood: /\b(salmon|shrimp|prawns?|crab|tuna|cod|tilapia|halibut|fish|scallops?|lobster|clams?)\b/
+};
+/** Worked out from the ingredients, so it stays right when a recipe changes. */
+export function proteinsOf(r, ings) {
+  const names = (r.items || []).map(i => (ings[i.ing]?.name || '').toLowerCase()).filter(n => !/broth|stock|bouillon|sauce|seasoning|\bmix\b/.test(n));
+  const text = names.length ? names : [r.name.toLowerCase()];
+  const hit = Object.keys(MEAT).filter(k => text.some(n => MEAT[k].test(n)));
+  return hit.length || !names.length ? hit : ['meatless'];
+}
+const KIND = {
+  pasta: /pasta|spaghetti|lasagna|rigatoni|noodle|ramen|\bmac\b|macaroni|gnocchi|fettuccine|alfredo|penne|linguine|ziti|tortellini|ravioli|orzo|carbonara/,
+  soup: /soup|stew|chowder|bisque|ramen|\bpho\b|\bchili\b(?! (oil|crisp|garlic|sauce|lime))/,
+  sandwich: /sandwich|burger|slider|sloppy joe|\bsubs?\b|\bwraps?\b|panini|\bmelts?\b|\bblt\b/,
+  bowl: /\bbowls?\b|fried rice|stir[ -]?fry|risotto|poke/,
+  mexican: /taco|burrito|enchilada|enfrijolada|quesadilla|fajita|poblano|tostada|nacho|carnitas|chilaquiles|tamale|pozole/,
+  pizza: /pizza|flatbread|calzone/
+};
+/** The types someone picked, or a guess from the name (and rice in the ingredients). */
+export function typesOf(r) {
+  if (r.types) return r.types.length ? r.types : ['other'];
+  const n = r.name.toLowerCase().replace(/sweet chili/g, '').replace(/hamburger (soup|stew|casserole|helper)/, '$1'), hit = Object.keys(KIND).filter(k => KIND[k].test(n));
+  if (!hit.length && r.items?.some(i => /^(wild-)?rice$/.test(i.ing))) hit.push('bowl');
+  if (!hit.length && /cornbread|garlic bread|salad|slaw|\bfries\b|\bside\b|biscuit|roasted (veg|potato|broccoli|carrot)/.test(n)) hit.push('side');
+  return hit.length ? hit : ['other'];
+}
+/** Recipes matching {q, protein, type}. Long-uncooked ones come first. */
+export function findRecipes(recipes, ings, f = {}) {
+  const words = (f.q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  return Object.entries(recipes).filter(([, r]) => {
+    if (f.protein && !proteinsOf(r, ings).includes(f.protein)) return false;
+    if (f.type && !typesOf(r).includes(f.type)) return false;
+    if (!words.length) return true;
+    const text = [r.name, ...(r.items || []).flatMap(i => [ings[i.ing]?.name, ...(ings[i.ing]?.aliases || [])])].join('|').toLowerCase();
+    return words.every(w => text.includes(w));
+  }).sort((a, b) => (a[1].cooked || 0) - (b[1].cooked || 0) || a[1].name.localeCompare(b[1].name));
+}

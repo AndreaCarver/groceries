@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { isDeepStrictEqual as same } from 'node:util';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
@@ -38,7 +39,9 @@ const prompt = (known, aisles) => `Turn the recipe below into JSON for a shoppin
 found: false if there is no actual ingredient list. Never invent a recipe.
 name: short dish name. emoji: one emoji for the dish.
 serves: how many adult main-dish portions it makes (12 sliders is about 6). Estimate if not stated.
-steps: short, plain steps in your own words. Keep temperatures, times and amounts. Empty list if none are given.
+steps: short, plain steps in your own words, one action each. Keep temperatures and times. Empty list if none are given.
+- Every step must name each ingredient it uses, with the same name as in items. Never write "dry ingredients", "sauce ingredients", "everything else" or "spices"; list them.
+- Leave amounts out of steps unless an ingredient is split between steps. Then write the amount first, like "2 tbsp butter", and in the last of those steps write "the rest of the butter".
 items: one per ingredient, combining repeats of the same ingredient in the same unit.
 - name: if it is the same product as something in KNOWN, copy that name exactly. "2 cloves minced garlic" is "Garlic". Fresh, canned and frozen forms are different products. Otherwise use a short, generic shopping name with no commas or prep words.
 - qty: a decimal number, null if not given. Use the higher end of a range. unit: "none" for plain counts.
@@ -84,10 +87,20 @@ export const importRecipe = onCall(options, async req => {
 /** First sign-in fills an empty database with the starter data. */
 export const setup = onCall(options, async req => {
   member(req);
-  if ((await db.doc('state/current').get()).exists) return;
-  const s = JSON.parse(fs.readFileSync(new URL('./seed.json', import.meta.url))), b = db.batch();
+  const s = JSON.parse(fs.readFileSync(new URL('./seed.json', import.meta.url))), b = db.batch(), layout = db.doc('state/layout');
+  if ((await db.doc('state/current').get()).exists) {
+    // Already in use: refresh starter steps and amounts, but only where nobody has changed them.
+    if (((await layout.get()).get('v') || 1) >= s.v) return;
+    for (const d of (await db.collection('recipes').get()).docs) {
+      const old = s.v1[d.id], now = s.recipes[d.id], up = {}; if (!old || !now) continue;
+      for (const k of ['steps', 'items']) if (same(d.get(k), old[k]) && !same(old[k], now[k])) up[k] = now[k];
+      if (Object.keys(up).length) b.update(d.ref, up);
+    }
+    b.update(layout, { v: s.v });
+    await b.commit(); return;
+  }
   for (const c of ['recipes', 'ingredients']) for (const [id, o] of Object.entries(s[c])) b.set(db.collection(c).doc(id), o);
-  b.set(db.doc('state/layout'), { aisles: s.aisles });
+  b.set(layout, { aisles: s.aisles, v: s.v });
   b.create(db.doc('state/current'), { meals: {}, extra: {}, have: {}, done: {}, votes: {}, phase: 'check' });
   await b.commit().catch(e => { if (e.code !== 6) throw e; });
 });
