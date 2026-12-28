@@ -4,7 +4,7 @@ export const STORES = {
   costco: { name: 'Costco', color: '#0a5ea8' }, ranch99: { name: 'Ranch 99', color: '#17803d' },
   walmart: { name: 'Walmart', color: '#1565d8' }
 };
-export const slug = s => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+export const slug = s => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 
 const VOL = { tsp: 1, tbsp: 3, cup: 48 }, OZ = { oz: 1, lb: 16, g: 1 / 28.35, kg: 35.27 };
 const ALIAS = { teaspoon: 'tsp', teaspoons: 'tsp', tsps: 'tsp', tablespoon: 'tbsp', tablespoons: 'tbsp', tbsps: 'tbsp', cups: 'cup', ounce: 'oz', ounces: 'oz', pound: 'lb', pounds: 'lb', lbs: 'lb', gram: 'g', grams: 'g', loaves: 'loaf', bunches: 'bunch', pkg: 'pack', package: 'pack', packages: 'pack' };
@@ -16,7 +16,7 @@ export const unitOf = u => {
   if (UNITS.has(u)) return u;
   return UNITS.has(u.replace(/s$/, '')) ? u.replace(/s$/, '') : null;
 };
-const plural = (u, n) => n <= 1 || u === 'tsp' || u === 'tbsp' || OZ[u] || u === 'ml' || u === 'l' ? u : u === 'loaf' ? 'loaves' : /(ch|x)$/.test(u) ? u + 'es' : u + 's';
+const plural = (u, n) => n < 1.04 || u === 'tsp' || u === 'tbsp' || OZ[u] || u === 'ml' || u === 'l' ? u : u === 'loaf' ? 'loaves' : /(ch|x)$/.test(u) ? u + 'es' : u + 's';
 
 const FR = { '½': .5, '⅓': 1 / 3, '⅔': 2 / 3, '¼': .25, '¾': .75, '⅛': .125, '⅜': .375, '⅝': .625, '⅞': .875 };
 export function num(n) {
@@ -43,7 +43,7 @@ export function total(parts) {
 export const multipliers = serves => serves * 2 < 6 ? [1, 1.5, 2, 3] : [1, 1.5, 2];
 export const defaultMult = serves => { const m = multipliers(serves); return m.find(x => serves * x >= 6) || m[m.length - 1]; };
 
-const FILLER = /\b(fresh|freshly|large|small|medium|chopped|diced|minced|sliced|shredded|grated|melted|softened|dried|frozen|canned|boneless|skinless|cooked|unsalted|organic|raw|ripe|peeled|of|a|an)\b/g;
+const FILLER = /\b(fresh|freshly|large|small|medium|chopped|diced|minced|sliced|shredded|grated|melted|softened|boneless|skinless|cooked|unsalted|organic|raw|ripe|peeled|of|a|an)\b/g;
 const single = w => w.replace(/ies$/, 'y').replace(/(o|ch|sh|x)es$/, '$1').replace(/([^s])s$/, '$1');
 const norm = s => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').trim().split(/\s+/).map(single).join(' ');
 const loose = s => norm(s.toLowerCase().replace(FILLER, ' '));

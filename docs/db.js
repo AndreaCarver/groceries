@@ -1,5 +1,5 @@
 // Data layer. Live = Firebase. Demo (?demo on localhost) = this browser only.
-import { firebaseConfig } from './config.js';
+import { firebaseConfig } from './config.js?v=2';
 export const demo = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('demo');
 const V = 'https://www.gstatic.com/firebasejs/13.5.1/firebase-';
 const COLLS = ['recipes', 'ingredients', 'state'];
@@ -14,7 +14,7 @@ async function live() {
   let stops = [];
   return {
     // Popup, not redirect: redirect sign-in breaks when the site isn't on Firebase's own domain.
-    signIn: () => A.signInWithPopup(auth, new A.GoogleAuthProvider()),
+    signIn: () => A.signInWithPopup(auth, new A.GoogleAuthProvider().setCustomParameters({ prompt: 'select_account' })),
     signOut: () => A.signOut(auth),
     onUser: cb => A.onAuthStateChanged(auth, u => { stops.forEach(f => f()); stops = []; cb(u && { id: u.uid, name: u.displayName }); }),
     listen(cb, fail) { stops = COLLS.map(c => F.onSnapshot(F.collection(db, c), s => cb(c, Object.fromEntries(s.docs.map(d => [d.id, d.data()])), s.metadata.fromCache), fail)); },

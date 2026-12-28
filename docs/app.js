@@ -1,16 +1,26 @@
-import { connect, demo } from './db.js';
-import { STORES, slug, amount, multipliers, defaultMult, match, parseLine, lineOf, buildList, sections } from './lib.js';
+import { connect, demo } from './db.js?v=2';
+import { STORES, slug, amount, multipliers, defaultMult, match, parseLine, lineOf, buildList, sections, unitOf } from './lib.js?v=2';
+import { morph } from './morph.js?v=2';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const safeUrl = u => /^(https:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(u || '') ? u : '';
+let hold, drag, card, draft0 = '';
 let db, user, ready = {}, D = { recipes: {}, ingredients: {}, state: {} };
-let tab = 'recipes', store = '', query = '', over = null, draft = null, walked = {};
+let tab = 'recipes', store = '', query = '', over = null, draft = null, walked = {}, failed = false;
 
 const cur = () => D.state.current || {}, aisles = () => D.state.layout?.aisles || [];
 const list = () => buildList({ recipes: D.recipes, ingredients: D.ingredients, state: cur() });
 const oops = e => { console.error(e); toast(e?.code === 'permission-denied' ? 'Not allowed' : 'Didn’t save. Try again.'); };
-const patch = (c, id, o) => db.patch(c, id, o).catch(oops), set = o => patch('state', 'current', o);
+// Changes show on this phone at once; Firebase confirms them a moment later.
+const local = f => { f(); refresh(); };
+const patch = (c, id, o) => {
+  local(() => { const t = D[c][id] = structuredClone(D[c][id] || {}); for (const [k, v] of Object.entries(o)) { const p = k.split('.'), last = p.pop(); let x = t; for (const y of p) x = x[y] = x[y] && typeof x[y] === 'object' ? x[y] : {}; if (v === null) delete x[last]; else x[last] = v; } });
+  return db.patch(c, id, o).catch(oops);
+};
+const put = (c, id, o) => { local(() => { D[c] = { ...D[c], [id]: structuredClone(o) }; }); return db.put(c, id, o).catch(oops); };
+const del = (c, id) => { local(() => { D[c] = { ...D[c] }; delete D[c][id]; }); return db.del(c, id).catch(oops); };
+const set = o => patch('state', 'current', o);
 const byName = o => Object.entries(o).sort((a, b) => a[1].name.localeCompare(b[1].name));
 const freeId = (name, taken) => { const b = slug(name) || 'item'; let id = b, n = 2; while (taken[id]) id = `${b}-${n++}`; return id; };
 
@@ -22,12 +32,13 @@ function toast(text, undo) {
 }
 
 /* ---------- pieces ---------- */
-const pic = r => `<div class="pic"><span>${esc(r.emoji || '🍽️')}</span>${safeUrl(r.img) ? `<img src="${esc(r.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</div>`;
-document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.remove(); }, true);
+const broken = new Set();
+const pic = r => `<div class="pic"><span>${esc(r.emoji || '🍽️')}</span>${safeUrl(r.img) && !broken.has(r.img) ? `<img src="${esc(r.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</div>`;
+document.addEventListener('error', e => { if (e.target.tagName === 'IMG') { broken.add(e.target.getAttribute('src')); e.target.remove(); } }, true);
 const seg = (act, opts, on) => `<div class="seg">${opts.map(([v, l]) => `<button data-do="${act}" data-v="${v}" class="${v == on ? 'on' : ''}" aria-pressed="${v == on}">${l}</button>`).join('')}</div>`;
 const mults = (rid, m) => `<div class="seg">${multipliers(D.recipes[rid].serves || 4).map(x => `<button data-do="mult" data-id="${rid}" data-v="${x}" class="${x == m ? 'on' : ''}" aria-pressed="${x == m}">${x}x</button>`).join('')}</div>`;
 const isMatch = rid => Object.values(cur().votes || {}).filter(v => v[rid] === 1).length > 1;
-const row = (r, act, off) => `<div class="row ${off ? 'off' : ''}" data-hold="${r.id}"><button class="hit" data-do="${act}" data-id="${r.id}" aria-pressed="${!!off}"><em>${esc(r.emoji || '🛒')}</em><span class="t">${esc(r.name)}<small>${[esc(r.label), r.recipes.map(x => D.recipes[x].emoji).join(' ')].filter(Boolean).join(' · ')}</small></span><span class="box">${off ? '✓' : ''}</span></button><button class="more" data-do="item" data-id="${r.id}" aria-label="Edit ${esc(r.name)}">⋯</button></div>`;
+const row = (r, act, off) => `<div data-key="${r.id}" class="row ${off ? 'off' : ''}" data-hold="${r.id}"><button class="hit" data-do="${act}" data-id="${r.id}" aria-pressed="${!!off}"><em>${esc(r.emoji || '🛒')}</em><span class="t">${esc(r.name)}<small>${[esc(r.label), r.recipes.map(x => D.recipes[x].emoji).join(' ')].filter(Boolean).join(' · ')}</small></span><span class="box">${off ? '✓' : ''}</span></button><button class="more" data-do="item" data-id="${r.id}" aria-label="Edit ${esc(r.name)}">⋯</button></div>`;
 
 /* ---------- tabs ---------- */
 function recipesTab() {
@@ -35,7 +46,7 @@ function recipesTab() {
   const all = byName(D.recipes).sort((a, b) => isMatch(b[0]) - isMatch(a[0]));
   return `<div class="top"><h1>Recipes</h1><button class="round" data-do="swipe" aria-label="Swipe to agree">💛</button><button class="round" data-do="new" aria-label="Add recipe">＋</button></div>
   ${week.length ? `<div class="week">${week.map(([id]) => `<button data-do="open" data-id="${id}">${esc(D.recipes[id].emoji)} ${esc(D.recipes[id].name)}</button>`).join('')}</div>` : ''}
-  <div class="grid">${all.map(([id, r]) => { const m = meals[id]; return `<div class="tile ${m ? 'on' : ''}"><button class="pic" data-do="open" data-id="${id}" aria-label="Open ${esc(r.name)}">${pic(r).replace(/^<div class="pic">|<\/div>$/g, '')}</button>${isMatch(id) ? '<span class="love">💛</span>' : ''}<button class="add" data-do="meal" data-id="${id}" aria-label="${m ? 'Remove' : 'Add'} ${esc(r.name)}">${m ? '✓' : '+'}</button><button class="name" data-do="open" data-id="${id}">${esc(r.name)}${r.items?.length ? '' : ' ✏️'}</button>${m ? mults(id, m) : ''}</div>`; }).join('')}</div>`;
+  <div class="grid">${all.map(([id, r]) => { const m = meals[id]; return `<div data-key="${id}" class="tile ${m ? 'on' : ''}"><button class="pic" data-do="open" data-id="${id}" aria-label="Open ${esc(r.name)}">${pic(r).replace(/^<div class="pic">|<\/div>$/g, '')}</button>${isMatch(id) ? '<span class="love">💛</span>' : ''}<button class="add" data-do="meal" data-id="${id}" aria-label="${m ? 'Remove' : 'Add'} ${esc(r.name)}">${m ? '✓' : '+'}</button><button class="name" data-do="open" data-id="${id}">${esc(r.name)}${r.items?.length ? '' : ' ✏️'}</button>${m ? mults(id, m) : ''}</div>`; }).join('')}</div>`;
 }
 function checkScreen() {
   const l = list(), grp = (g, t) => { const x = l.filter(r => r.group === g).sort((a, b) => a.name.localeCompare(b.name)); return x.length ? `<h2>${t}${g === 'check' && x.some(r => !r.have) ? '<button class="all" data-do="haveall">✓ Have all</button>' : ''}</h2><div class="rows">${x.map(r => row(r, 'have', r.have)).join('')}</div>` : ''; };
@@ -62,14 +73,17 @@ function itemsTab() {
   return `<div class="top"><h1>Ingredients</h1><button class="round" data-do="aisles" aria-label="Aisle order">🗺️</button><button class="round" data-do="newitem" aria-label="Add ingredient">＋</button></div>
   <input class="in" id="q" type="search" placeholder="🔍" aria-label="Search" value="${esc(query)}" autocomplete="off">
   <div class="chips line" style="margin-top:12px">${Object.entries(f).map(([k, l]) => `<button data-do="filter" data-v="${k}" class="${(itemsTab.f || '') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-  <div class="rows">${show.map(([id, g]) => `<div class="row"><button class="hit" data-do="item" data-id="${id}"><em>${esc(g.emoji || '🛒')}</em><span class="t">${esc(g.name)}<small>${esc(aisles().find(a => a.id === g.aisle)?.name || '❓')}${g.stores?.[0] && g.stores[0] !== 'stater' ? ' · ' + STORES[g.stores[0]].name : ''}</small></span><span style="padding-right:12px">${tag(g)}</span></button></div>`).join('')}</div>`;
+  <div class="rows">${show.map(([id, g]) => `<div data-key="${id}" class="row"><button class="hit" data-do="item" data-id="${id}"><em>${esc(g.emoji || '🛒')}</em><span class="t">${esc(g.name)}<small>${esc(aisles().find(a => a.id === g.aisle)?.name || '❓')}${g.stores?.[0] && g.stores[0] !== 'stater' ? ' · ' + STORES[g.stores[0]].name : ''}</small></span><span style="padding-right:12px">${tag(g)}</span></button></div>`).join('')}</div>`;
 }
+
+// The chosen multiplier, unless the recipe's portions changed and it no longer applies.
+const pickMult = id => { const s = D.recipes[id].serves || 4, ok = x => multipliers(s).includes(x) && x; return ok(cur().meals?.[id]) || ok(over?.m) || ok(cur().week?.[id]) || defaultMult(s); };
 
 /* ---------- sheets ---------- */
 const sheets = {
   recipe({ id }) {
     const r = D.recipes[id]; if (!r) return '';
-    const on = cur().meals?.[id], m = over.m ||= on || cur().week?.[id] || defaultMult(r.serves || 4);
+    const on = cur().meals?.[id], m = pickMult(id);
     return `<div class="sheet full"><div class="top"><button class="round" data-do="close" aria-label="Back">‹</button><span style="flex:1"></span>${safeUrl(r.url) ? `<a class="round" style="text-decoration:none" href="${esc(r.url)}" target="_blank" rel="noopener" aria-label="Original recipe">🔗</a>` : ''}<button class="round" data-do="edit" data-id="${id}" aria-label="Edit">✏️</button></div>
     <div class="hero">${pic(r)}</div><h1 style="margin:14px 0 10px">${esc(r.name)}</h1>
     <div class="flex"><div style="flex:1">${mults(id, m)}</div><b>🍽️ ${amount((r.serves || 4) * m)}</b></div>
@@ -97,14 +111,14 @@ const sheets = {
     <div class="rows" style="margin-top:12px">${near.map(([id, g]) => `<div class="row"><button class="hit" data-do="addex" data-id="${id}"><em>${esc(g.emoji)}</em><span class="t">${esc(g.name)}</span><b style="padding-right:14px;font-size:24px;color:var(--go)">+</b></button></div>`).join('')}${p.name && !hit ? `<div class="row"><button class="hit" data-do="addnew"><em>✨</em><span class="t">${esc(p.name)}</span><b style="padding-right:14px;font-size:24px;color:var(--go)">+</b></button></div>` : ''}</div></div>`;
   },
   aisles() {
-    return `<div class="sheet full"><div class="top"><h1>Aisle order</h1><button class="round" data-do="close" aria-label="Done">✓</button></div><div id="aisles">${aisles().map((a, i) => `<div class="ed" data-i="${i}"><button class="drag" aria-label="Move ${esc(a.name)}; use arrow keys">☰</button><input class="in" style="flex:none;width:62px;text-align:center" data-a="num" placeholder="#" inputmode="numeric" aria-label="Aisle number" value="${esc(a.num)}"><input class="in" style="flex:none;width:58px;text-align:center;padding:4px;font-size:24px" data-a="emoji" aria-label="Emoji" value="${esc(a.emoji)}"><input class="in" data-a="name" aria-label="Name" value="${esc(a.name)}">${Object.values(D.ingredients).some(g => g.aisle === a.id) ? '' : `<button class="x" data-do="delaisle" data-v="${i}" aria-label="Delete">✕</button>`}</div>`).join('')}</div><button class="plain" data-do="newaisle">＋ Aisle</button></div>`;
+    return `<div class="sheet full"><div class="top"><h1>Aisle order</h1><button class="round" data-do="close" aria-label="Done">✓</button></div><div id="aisles">${aisles().map((a, i) => `<div class="ed" data-key="${a.id}" data-i="${i}"><button class="drag" aria-label="Move ${esc(a.name)}; use arrow keys">☰</button><input class="in" style="flex:none;width:62px;text-align:center" data-a="num" placeholder="#" inputmode="numeric" aria-label="Aisle number" value="${esc(a.num)}"><input class="in" style="flex:none;width:58px;text-align:center;padding:4px;font-size:24px" data-a="emoji" aria-label="Emoji" value="${esc(a.emoji)}"><input class="in" data-a="name" aria-label="Name" value="${esc(a.name)}">${Object.values(D.ingredients).some(g => g.aisle === a.id) ? '' : `<button class="x" data-do="delaisle" data-v="${i}" aria-label="Delete">✕</button>`}</div>`).join('')}</div><button class="plain" data-do="newaisle">＋ Aisle</button></div>`;
   },
   finish() {
     const n = list().filter(r => !r.have && !r.done).length;
     return `<div class="sheet"><h1 style="text-align:center;margin:10px 0 18px">${n} not bought</h1><button class="go" data-do="end" data-v="keep">Keep for next time</button><button class="plain" data-do="end">Clear all</button></div>`;
   },
   intake() {
-    if (over.busy) return `<div class="sheet"><div class="center" style="min-height:260px"><b class="spin">🥕</b></div></div>`;
+    if (over.busy) return `<div class="sheet"><div class="top" style="justify-content:flex-end;margin:0"><button class="round" data-do="close" aria-label="Cancel">✕</button></div><div class="center" style="min-height:260px"><b class="spin">🥕</b></div></div>`;
     return `<div class="sheet"><div class="top"><h1>New recipe</h1><button class="round" data-do="close" aria-label="Close">✕</button></div>${over.msg ? `<p role="alert" style="font-weight:700;margin:0 0 12px">${esc(over.msg)}</p>` : ''}
     <textarea class="in" id="src" placeholder="Paste a link or recipe" aria-label="Link or recipe text">${esc(over.src || '')}</textarea><button class="go" style="margin:12px 0" data-do="import">Get recipe</button>
     <div class="big"><label><b>📸</b>Screenshot<input type="file" id="shots" accept="image/*" multiple hidden></label><button data-do="blank"><b>✏️</b>Type it</button></div></div>`;
@@ -120,40 +134,49 @@ const sheets = {
   },
   swipe() {
     const mine = cur().votes?.[user.id] || {}, next = byName(D.recipes).find(([id]) => !(id in mine));
-    if (next) { const [id, r] = next; return `<div class="sheet full" style="display:flex;flex-direction:column"><div class="top"><button class="round" data-do="close" aria-label="Close">✕</button></div><div class="swipe"><div class="card" data-card="${id}">${pic(r)}<p>${esc(r.name)}</p></div></div><div class="vote"><button data-do="vote" data-id="${id}" data-v="0" aria-label="No">✕</button><button data-do="vote" data-id="${id}" data-v="1" aria-label="Yes">💛</button></div></div>`; }
+    if (next) { const [id, r] = next; return `<div class="sheet full" style="display:flex;flex-direction:column"><div class="top"><button class="round" data-do="close" aria-label="Close">✕</button></div><div class="swipe"><div class="card" data-key="${id}" data-card="${id}">${pic(r)}<p>${esc(r.name)}</p></div></div><div class="vote"><button data-do="vote" data-id="${id}" data-v="0" aria-label="No">✕</button><button data-do="vote" data-id="${id}" data-v="1" aria-label="Yes">💛</button></div></div>`; }
     const hits = byName(D.recipes).filter(([id]) => isMatch(id));
     return `<div class="sheet full"><div class="top"><button class="round" data-do="close" aria-label="Close">✕</button><h1>Matches</h1><button class="round" data-do="revote" aria-label="Start over">↺</button></div>${hits.length ? `<div class="rows">${hits.map(([id, r]) => `<div class="row ${cur().meals?.[id] ? 'off' : ''}"><button class="hit" data-do="meal" data-id="${id}"><em>${esc(r.emoji)}</em><span class="t" style="text-decoration:none;color:inherit">${esc(r.name)}</span><span class="box">${cur().meals?.[id] ? '✓' : ''}</span></button></div>`).join('')}</div>` : '<div class="center"><b>⏳</b></div>'}</div>`;
   },
-  sure() { return `<div class="sheet"><h1 style="text-align:center;margin:10px 0 18px">${esc(over.text)}</h1><button class="go" style="background:var(--red)" data-do="yes">Delete</button><button class="plain" data-do="no">Cancel</button></div>`; }
+  sure() { return `<div class="sheet"><h1 style="text-align:center;margin:10px 0 18px">${esc(over.text)}</h1><button class="go" style="background:var(--red)" data-do="yes">${esc(over.ok)}</button><button class="plain" data-do="no">Cancel</button></div>`; }
 };
 
 /* ---------- render ---------- */
 function render() {
   if (!user) { $('#app').innerHTML = '<div class="center"><b>🛒</b><button class="go" data-do="signin">Sign in with Google</button></div>'; $('#nav').innerHTML = $('#bar').innerHTML = $('#over').innerHTML = ''; return; }
-  if (!ready.recipes || !ready.ingredients || !ready.state || !D.state.current) { $('#app').innerHTML = '<div class="center"><b class="spin">🥕</b></div>'; return; }
-  const focus = document.activeElement?.id === 'q', at = focus && document.activeElement.selectionStart;
-  const l = list(), left = l.filter(r => !r.have && !r.done).length, n = Object.keys(cur().meals || {}).length, run = cur().phase === 'run';
-  $('#app').innerHTML = tab === 'recipes' ? recipesTab() : tab === 'items' ? itemsTab() : run ? runScreen() : checkScreen();
-  if (focus) { $('#q').focus(); $('#q').setSelectionRange(at, at); }
-  $('#nav').innerHTML = [['recipes', '🍲', 'Recipes'], ['shop', '🛒', 'Shop'], ['items', '🥕', 'Ingredients']].map(([k, e, t]) => `<button data-do="tab" data-v="${k}" class="${tab === k ? 'on' : ''}"${tab === k ? ' aria-current="page"' : ''}><b>${e}</b>${t}${k === 'shop' && run && left ? `<i>${left}</i>` : ''}</button>`).join('');
-  $('#bar').innerHTML = tab === 'recipes' ? (n ? `<button class="go" data-do="tab" data-v="shop">Shop (${n}) →</button>` : '') : tab === 'shop' ? (run ? (l.some(r => r.done) ? `<button class="go ${left ? 'quiet' : ''}" data-do="finish">Finish</button>` : '') : `<button class="go" data-do="phase" data-v="run">Go · ${left}</button>`) + '<button class="fab" data-do="add" aria-label="Add an item">+</button>' : '';
+  if (!ready.recipes || !ready.ingredients || !ready.state || !D.state.current) { morph($('#app'), failed ? '<div class="center"><b>😕</b><button class="go" data-do="reload">Try again</button></div>' : '<div class="center"><b class="spin">🥕</b></div>'); return; }
+  const l = list(), left = l.filter(r => !r.have && !r.done).length, n = Object.keys(cur().meals || {}).filter(id => D.recipes[id]).length, run = cur().phase === 'run';
+  morph($('#app'), tab === 'recipes' ? recipesTab() : tab === 'items' ? itemsTab() : run ? runScreen() : checkScreen());
+  morph($('#nav'), [['recipes', '🍲', 'Recipes'], ['shop', '🛒', 'Shop'], ['items', '🥕', 'Ingredients']].map(([k, e, t]) => `<button data-do="tab" data-v="${k}" class="${tab === k ? 'on' : ''}"${tab === k ? ' aria-current="page"' : ''}><b>${e}</b>${t}${k === 'shop' && run && left ? `<i>${left}</i>` : ''}</button>`).join(''));
+  morph($('#bar'), tab === 'recipes' ? (n ? `<button class="go" data-do="tab" data-v="shop">Shop (${n}) →</button>` : '') : tab === 'shop' ? (run ? (l.some(r => r.done) || !left ? `<button class="go ${left ? 'quiet' : ''}" data-do="finish">Finish</button>` : '') : `<button class="go" data-do="phase" data-v="run">Go · ${left}</button>`) + '<button class="fab" data-do="add" aria-label="Add an item">+</button>' : '');
 }
 function sheet() {
-  const s = $('#over .sheet'), y = s?.scrollTop, was = $('#over').dataset.k, f = document.activeElement?.id === 'addq' && document.activeElement.selectionStart;
+  if (drag || card) return;
+  const html = over ? sheets[over.k](over) : ''; if (over && !html) over = null; // e.g. deleted on the other phone
+  const fresh = over && $('#over .sheet')?.dataset.key !== `${over.k}-${over.id || ''}`;
   document.body.style.overflow = over ? 'hidden' : '';
-  $('#over').dataset.k = over?.k || ''; $('#over').innerHTML = over ? sheets[over.k](over) : '';
-  if (y && was === over?.k) $('#over .sheet').scrollTop = y;
-  if (over?.k === 'add') { const q = $('#addq'); q.focus(); if (f !== false) q.setSelectionRange(f, f); }
+  morph($('#over'), html.replace('<div class="sheet', `<div data-key="${over?.k}-${over?.id || ''}" class="sheet`));
+  if (fresh && over.k === 'add') $('#addq').focus();
 }
-const open = (k, o = {}) => { over = { k, ...o }; sheet(); }, close = () => { over = null; sheet(); };
-// Live updates from the other phone never redraw a sheet someone is typing in.
-const refresh = () => { render(); if (over && !['edit', 'intake', 'aisles', 'sure'].includes(over.k) && !(over.k === 'item' && document.activeElement?.dataset.field)) sheet(); };
+const open = (k, o = {}) => { over = { k, ...o }; if (!history.state?.sheet) history.pushState({ sheet: true }, ''); sheet(); };
+const close = () => { over = null; sheet(); };
+const dirty = () => over?.k === 'edit' && JSON.stringify(draft) !== draft0;
+const refresh = () => { render(); if (over) sheet(); };
 
 /* ---------- actions ---------- */
-const sure = (text, yes) => { const back = over; open('sure', { text, yes, back }); };
-const startDraft = (r = {}, id) => { draft = { id, name: r.name || '', emoji: r.emoji || '🍽️', serves: r.serves || 4, url: r.url || '', img: r.img || '', lines: (r.items || []).map(i => lineOf(i, D.ingredients)), steps: (r.steps || []).join('\n'), info: r.info || {} }; if (!draft.lines.length) draft.lines = ['']; open('edit'); };
+const sure = (text, yes, ok = 'Delete') => { const back = over; open('sure', { text, yes, back, ok }); };
+const startDraft = (r = {}, id) => { draft = { id, name: r.name || '', emoji: r.emoji || '🍽️', serves: r.serves || 4, url: r.url || '', img: r.img || '', lines: (r.items || []).map(i => lineOf(i, D.ingredients)), steps: (r.steps || []).join('\n'), info: r.info || {} }; if (!draft.lines.length) draft.lines = ['']; draft0 = r.info ? '' : JSON.stringify(draft); open('edit'); };
 const newIngredient = (name, o = {}) => ({ name: name[0].toUpperCase() + name.slice(1), emoji: o.emoji || '🛒', aisle: aisles().some(a => a.id === o.aisle) ? o.aisle : '', mode: ['buy', 'check', 'never'].includes(o.mode) ? o.mode : 'buy', weekly: false, weeklyQty: '', aliases: [], stores: o.stores?.filter(s => STORES[s]).length ? o.stores.filter(s => STORES[s]) : ['stater', 'walmart'] });
 const addExtra = (id, qty = '') => { set({ [`extra.${id}`]: qty, [`have.${id}`]: null, [`done.${id}`]: null }); toast(`${D.ingredients[id]?.emoji || '✨'} Added`); };
+// Two names for one thing: move every use of the first onto the second.
+function merge(from, to) {
+  const g = D.ingredients[from], t = D.ingredients[to], c = {};
+  for (const [id, r] of Object.entries(D.recipes)) if (r.items?.some(i => i.ing === from)) patch('recipes', id, { items: r.items.map(i => i.ing === from ? { ...i, ing: to } : i) });
+  for (const k of ['extra', 'have', 'done']) if (cur()[k] && from in cur()[k]) { c[`${k}.${from}`] = null; if (k === 'extra' && !(to in cur()[k])) c[`${k}.${to}`] = cur()[k][from]; }
+  if (Object.keys(c).length) set(c);
+  patch('ingredients', to, { aliases: [...new Set([...(t.aliases || []), g.name, ...(g.aliases || [])])], weekly: !!(t.weekly || g.weekly) });
+  del('ingredients', from); open('item', { id: to });
+}
 const saveAisles = a => patch('state', 'layout', { aisles: a });
 
 async function shrink(file, max, q = .8) {
@@ -182,22 +205,24 @@ function saveDraft() {
   const d = draft; if (!d.name.trim()) return toast('Add a name');
   const known = { ...D.ingredients }, items = [];
   for (const l of d.lines) {
-    const p = parseLine(l); if (!p.name) continue;
+    const p = parseLine(l); if (!p.name || (p.qty != null && unitOf(p.name))) continue;
     let id = match(p.name, known);
-    if (!id) { id = freeId(p.name, known); known[id] = newIngredient(p.name, d.info[p.name.toLowerCase()]); db.put('ingredients', id, known[id]).catch(oops); }
+    if (!id) { id = freeId(p.name, known); known[id] = newIngredient(p.name, d.info[p.name.toLowerCase()]); put('ingredients', id, known[id]); }
     items.push({ ing: id, qty: p.qty, unit: p.unit, note: p.note });
   }
-  const id = d.id || freeId(d.name, D.recipes);
-  db.put('recipes', id, { name: d.name.trim(), emoji: d.emoji.trim() || '🍽️', serves: d.serves, url: d.url.trim(), img: d.img, items, steps: d.steps.split('\n').map(s => s.trim()).filter(Boolean) }).catch(oops);
+  const id = d.id || freeId(d.name, D.recipes), old = D.recipes[id]?.serves;
+  put('recipes', id, { name: d.name.trim(), emoji: d.emoji.trim() || '🍽️', serves: d.serves, url: d.url.trim(), img: d.img, items, steps: d.steps.split('\n').map(s => s.trim()).filter(Boolean) });
+  if (old && old !== d.serves) { const c = {}; for (const k of ['meals', 'week']) if (cur()[k]?.[id]) c[`${k}.${id}`] = defaultMult(d.serves); if (Object.keys(c).length) set(c); }
   open('recipe', { id });
 }
 
 const act = {
-  signin: () => db.signIn().catch(e => { console.error(e); toast('Couldn’t sign in'); }),
-  tab: v => { tab = v; scrollTo(0, 0); render(); }, close, no: () => { over = over.back; sheet(); }, yes: () => over.yes(),
+  signin: () => db.signIn().catch(e => { if (/popup-closed|cancelled-popup/.test(e.code)) return; console.error(e); toast(e.code === 'auth/unauthorized-domain' ? 'This site isn’t allowed in Firebase yet' : 'Couldn’t sign in'); }),
+  reload: () => location.reload(),
+  tab: v => { tab = v; scrollTo(0, 0); render(); }, close: () => dirty() ? sure('Discard changes?', close, 'Discard') : close(), no: () => { over = over.back; sheet(); }, yes: () => over.yes(),
   open: (v, id) => open('recipe', { id }), item: (v, id) => open('item', { id }), add: () => open('add', { q: '' }), newitem: () => open('add', { q: '', plain: true }), aisles: () => open('aisles'), swipe: () => open('swipe'), finish: () => list().some(r => !r.have && !r.done) ? open('finish') : act.end(),
   new: () => open('intake'), blank: () => startDraft(), edit: (v, id) => startDraft(D.recipes[id], id),
-  meal: (v, id) => set({ [`meals.${id}`]: cur().meals?.[id] ? null : (over?.k === 'recipe' && over.m) || defaultMult(D.recipes[id].serves || 4) }),
+  meal: (v, id) => set({ [`meals.${id}`]: cur().meals?.[id] ? null : (over?.k === 'recipe' ? pickMult(id) : defaultMult(D.recipes[id].serves || 4)) }),
   mult: (v, id) => { if (over?.k === 'recipe') over.m = +v; if (cur().meals?.[id]) set({ [`meals.${id}`]: +v }); else sheet(); },
   step: (v, id) => { walked[id + v] = !walked[id + v]; sheet(); },
   have: (v, id) => set({ [`have.${id}`]: cur().have?.[id] ? null : true }),
@@ -207,22 +232,26 @@ const act = {
   end: v => {
     const extra = {}; if (v === 'keep') for (const r of list()) if (!r.have && !r.done && !(r.weekly && !r.parts.length && r.extra == null)) extra[r.id] = r.label;
     const old = structuredClone(cur()), week = Object.keys(cur().meals || {}).length ? cur().meals : cur().week || {};
-    db.put('state', 'current', { week, extra, meals: {}, have: {}, done: {}, votes: {}, phase: 'check' }).catch(oops);
-    tab = 'recipes'; close(); render(); scrollTo(0, 0); toast('🎉 Done', () => db.put('state', 'current', old).catch(oops));
+    put('state', 'current', { week, extra, meals: {}, have: {}, done: {}, votes: {}, phase: 'check' });
+    tab = 'recipes'; close(); render(); scrollTo(0, 0); toast('🎉 Done', () => put('state', 'current', old));
   },
   aisle: v => { patch('ingredients', over.id, { aisle: v }); toast('Aisle saved'); },
   buyat: v => patch('ingredients', over.id, { stores: [v, ...(D.ingredients[over.id].stores || []).filter(s => s !== v)] }),
   also: v => { const s = D.ingredients[over.id].stores || ['stater']; patch('ingredients', over.id, { stores: s.includes(v) ? s.filter(x => x !== v) : [...s, v] }); },
   mode: v => patch('ingredients', over.id, { mode: v }), weekly: v => patch('ingredients', over.id, { weekly: !!v }),
-  delitem: () => { const id = over.id; sure('Delete ' + D.ingredients[id].name + '?', () => { db.del('ingredients', id).catch(oops); set({ [`extra.${id}`]: null }); close(); }); },
+  delitem: () => { const id = over.id; sure('Delete ' + D.ingredients[id].name + '?', () => { del('ingredients', id); set({ [`extra.${id}`]: null }); close(); }); },
   addex: (v, id) => { if (over.plain) return open('item', { id }); const p = parseLine(over.q || ''); close(); addExtra(id, amount(p.qty, p.unit)); },
-  addnew: () => { const p = parseLine(over.q), id = freeId(p.name, D.ingredients), plain = over.plain; db.put('ingredients', id, newIngredient(p.name)).catch(oops); if (!plain) addExtra(id, amount(p.qty, p.unit)); D.ingredients[id] ||= newIngredient(p.name); open('item', { id }); },
-  newaisle: async () => { await Promise.race([saveAisles([...aisles(), { id: 'a' + Date.now().toString(36), emoji: '🛒', name: 'New', num: '' }]), new Promise(r => setTimeout(r, 300))]); sheet(); },
-  delaisle: async v => { await Promise.race([saveAisles(aisles().filter((_, i) => i != v)), new Promise(r => setTimeout(r, 300))]); sheet(); },
-  import: () => { const t = $('#src').value.trim(); if (!t) return $('#src').focus(); const u = t.match(/^\S*?(https?:\/\/\S+)$/) || (t.length < 400 && t.match(/(https?:\/\/\S+)/)); runImport(u ? { url: u[1] } : { text: t }); },
+  addnew: () => { const p = parseLine(over.q), id = freeId(p.name, D.ingredients), plain = over.plain; put('ingredients', id, newIngredient(p.name)); if (!plain) addExtra(id, amount(p.qty, p.unit)); open('item', { id }); },
+  newaisle: () => { saveAisles([...aisles(), { id: 'a' + Date.now().toString(36), emoji: '🛒', name: 'New', num: '' }]); const x = [...document.querySelectorAll('[data-a=name]')].pop(); x.focus(); x.select(); },
+  delaisle: v => saveAisles(aisles().filter((_, i) => i != v)),
+import: () => {
+    const t = $('#src').value.trim(); if (!t) return $('#src').focus();
+    const u = t.match(/https?:\/\/\S+/)?.[0] || (/^[\w-]+(\.[\w-]+)+\/\S*$/.test(t) ? 'https://' + t : '');
+    runImport(u && t.length - u.length < 150 ? { url: u } : { text: t }); // a long paste that happens to contain a link is still a recipe
+  },
   serves: v => { draft.serves = Math.max(1, Math.min(40, draft.serves + +v)); sheet(); },
   newline: () => { draft.lines.push(''); sheet(); $(`[data-line="${draft.lines.length - 1}"]`).focus(); }, delline: v => { draft.lines.splice(v, 1); sheet(); }, save: saveDraft,
-  delrecipe: () => { const id = draft.id; sure('Delete ' + D.recipes[id].name + '?', () => { db.del('recipes', id).catch(oops); set({ [`meals.${id}`]: null, [`week.${id}`]: null }); close(); }); },
+  delrecipe: () => { const id = draft.id; sure('Delete ' + D.recipes[id].name + '?', () => { del('recipes', id); set({ [`meals.${id}`]: null, [`week.${id}`]: null }); close(); }); },
   vote: (v, id) => { set({ [`votes.${user.id}.${id}`]: +v }); if (+v && Object.entries(cur().votes || {}).some(([u, x]) => u !== user.id && x[id] === 1)) toast('💛 Match!'); },
   revote: () => set({ [`votes.${user.id}`]: null })
 };
@@ -242,19 +271,19 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   const t = e.target;
-  if (t.dataset.field) { const v = t.value.trim(); if (v || t.dataset.field === 'weeklyQty') patch('ingredients', over.id, { [t.dataset.field]: v }); }
+  if (t.dataset.field && over?.id) { const v = t.value.trim(), id = over.id; if (t.dataset.field === 'name' && v) { const { [id]: _, ...rest } = D.ingredients, twin = match(v, rest); if (twin) return sure(`Combine with ${rest[twin].name}?`, () => merge(id, twin), 'Combine'); }
+    if (v || t.dataset.field === 'weeklyQty') patch('ingredients', id, { [t.dataset.field]: v }); else sheet(); }
   else if (t.dataset.a) { const a = structuredClone(aisles()); a[t.closest('[data-i]').dataset.i][t.dataset.a] = t.value.trim(); saveAisles(a); }
-  else if (t.id === 'photo' && t.files[0]) { try { draft.img = await shrink(t.files[0], 700, .75); sheet(); } catch { toast('Can’t open that photo'); } }
-  else if (t.id === 'shots' && t.files.length) { try { runImport({ images: await Promise.all([...t.files].slice(0, 4).map(f => shrink(f, 1600))) }); } catch { toast('Can’t open that photo'); } }
+  else if (t.id === 'photo' && t.files[0]) { const f = t.files[0]; t.value = ''; try { draft.img = await shrink(f, 700, .75); sheet(); } catch { toast('Can’t open that photo'); } }
+  else if (t.id === 'shots' && t.files.length) { const fs = [...t.files].slice(0, 4); t.value = ''; try { runImport({ images: await Promise.all(fs.map(f => shrink(f, 1600))) }); } catch { toast('Can’t open that photo'); } }
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && e.target.id === 'addq') { const b = $('#over .rows [data-do]'); if (b) b.click(); }
+  if (e.key === 'Enter' && e.target.id === 'addq') { const n = parseLine(over.q || '').name, id = n && match(n, D.ingredients); if (id) act.addex('', id); else if (n) act.addnew(); }
   if (e.key === 'Enter' && e.target.dataset.line) { e.preventDefault(); act.newline(); }
-  if (e.key === 'Escape' && over && !over.busy) over.k === 'sure' ? act.no() : close();
-  if (e.target.classList?.contains('drag') && /^Arrow(Up|Down)$/.test(e.key)) { e.preventDefault(); const i = +e.target.parentNode.dataset.i, j = i + (e.key === 'ArrowUp' ? -1 : 1), a = [...aisles()]; if (a[j]) { [a[i], a[j]] = [a[j], a[i]]; saveAisles(a); setTimeout(() => { sheet(); document.querySelectorAll('.drag')[j].focus(); }, 60); } }
+  if (e.key === 'Escape' && over && !over.busy) over.k === 'sure' ? act.no() : act.close();
+  if (e.target.classList?.contains('drag') && /^Arrow(Up|Down)$/.test(e.key)) { e.preventDefault(); const i = +e.target.parentNode.dataset.i, j = i + (e.key === 'ArrowUp' ? -1 : 1), a = [...aisles()]; if (a[j]) { [a[i], a[j]] = [a[j], a[i]]; saveAisles(a); document.querySelectorAll('.drag')[j].focus(); } }
 });
 // Touch: hold a row to edit it, drag aisles, swipe cards.
-let hold, drag, card;
 document.addEventListener('pointerdown', e => {
   const r = e.target.closest('[data-hold]'), h = e.target.closest('.drag'), c = e.target.closest('[data-card]');
   if (r && !e.target.closest('.more')) { const { clientX: x, clientY: y } = e; hold = { x, y, t: setTimeout(() => { held = Date.now(); hold = null; open('item', { id: r.dataset.hold }); }, 500) }; }
@@ -263,16 +292,20 @@ document.addEventListener('pointerdown', e => {
 });
 document.addEventListener('pointermove', e => {
   if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) { clearTimeout(hold.t); hold = null; }
+  if (drag) { const sh = drag.closest('.sheet'); if (e.clientY > innerHeight - 70) sh.scrollTop += 10; else if (e.clientY < 90) sh.scrollTop -= 10; }
   if (drag) for (const s of [...drag.parentNode.children]) { const b = s.getBoundingClientRect(), mid = b.top + b.height / 2; if (s !== drag) { if (e.clientY < mid && s.compareDocumentPosition(drag) & 4) { s.before(drag); break; } if (e.clientY > mid && s.compareDocumentPosition(drag) & 2) { let l = s; while (l.nextElementSibling && e.clientY > l.nextElementSibling.getBoundingClientRect().top + b.height / 2) l = l.nextElementSibling; l.after(drag); break; } } }
   if (card) { card.dx = e.clientX - card.x; card.el.style.transform = `translateX(${card.dx}px) rotate(${card.dx / 20}deg)`; }
 });
 const up = e => {
   if (hold) { clearTimeout(hold.t); hold = null; } if (held) held = Date.now();
-  if (drag) { const a = aisles(), order = [...drag.parentNode.children].map(x => a[x.dataset.i]); drag.classList.remove('moving'); drag = null; if (order.some((x, i) => x !== a[i])) { saveAisles(order); setTimeout(sheet, 60); } }
-  if (card) { const { el, dx } = card; card = null; if (e.type === 'pointerup' && Math.abs(dx) > 90) act.vote(dx > 0 ? 1 : 0, el.dataset.card); else el.style.transform = ''; }
+  if (drag) { const a = aisles(), order = [...drag.parentNode.children].map(x => a[x.dataset.i]); drag.classList.remove('moving'); drag = null; if (order.every(Boolean) && order.length === a.length && order.some((x, i) => x !== a[i])) saveAisles(order); else sheet(); }
+  if (card) { const { el, dx } = card; card = null; if (e.type === 'pointerup' && Math.abs(dx) > 90) act.vote(dx > 0 ? 1 : 0, el.dataset.card); else { el.style.transform = ''; sheet(); } }
 };
 document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
 document.addEventListener('contextmenu', e => { if (e.target.closest('[data-hold]')) e.preventDefault(); });
+
+// The phone's back button or swipe closes what's open instead of leaving the app.
+addEventListener('popstate', () => { if (!over) return; if (over.k === 'sure') { history.pushState({ sheet: true }, ''); act.no(); } else if (dirty()) { history.pushState({ sheet: true }, ''); act.close(); } else close(); });
 
 /* ---------- start ---------- */
 let settingUp;
@@ -282,8 +315,8 @@ db.onUser(u => {
   user = u; ready = {}; over = null; sheet(); render(); if (!u) return;
   db.listen((c, docs, cached) => {
     D[c] = docs; ready[c] = true;
-    if (c === 'state' && !docs.current && !cached && !settingUp) settingUp = db.setup().catch(e => { settingUp = null; oops(e); });
+    if (c === 'state' && !docs.current && !cached && !settingUp) settingUp = db.setup().catch(e => { failed = true; console.error(e); render(); });
     refresh();
-  }, e => { console.error(e); if (user) { db.signOut(); setTimeout(() => toast('This account isn’t on the list'), 300); } });
+  }, e => { console.error(e); if (user && e.code === 'permission-denied') { db.signOut(); setTimeout(() => toast('This account isn’t on the list'), 300); } });
 });
 if (demo) window.__app = { get D() { return D; }, db };
