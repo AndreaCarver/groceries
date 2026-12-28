@@ -1,0 +1,9 @@
+node_modules
+private
+functions/seed.json
+functions/.env
+firestore.rules
+.firebaserc
+.claude
+*.log
+.firebase
