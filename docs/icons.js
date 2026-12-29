@@ -166,7 +166,6 @@ const byName = g => { const n = (g?.name || '').toLowerCase().normalize('NFD').r
 const chosen = g => ALL[g?.sym] && g.sym;
 /** Symbol name for an ingredient or recipe: the one someone picked, else by name, else by what was imported. */
 export const symOf = g => chosen(g) || byName(g) || byEmoji(g) || 'basket';
-export const aisleSym = a => chosen(a) || byEmoji(a) || byName(a) || 'basket';
 export const glyph = k => S(ALL[k] || ALL.basket, ' g');
 export const icon = g => glyph(symOf(g));
 

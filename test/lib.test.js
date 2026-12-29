@@ -64,3 +64,12 @@ test('every starter recipe step names its ingredients', { skip: !fs.existsSync('
   const s = JSON.parse(fs.readFileSync('private/seed.json'));
   for (const r of Object.values(s.recipes)) if (r.steps.length) for (const m of [1, 1.5, 2]) a.deepEqual(cook(r, s.ingredients, m).extra.map(x => x.name), [], r.name);
 });
+
+import { cuisinesOf } from '../docs/lib.js';
+test('cuisine: a pick wins, then the name, then telling ingredients', () => {
+  const c = (name, ...items) => cuisinesOf({ name, items: items.map(name => ({ name })) }).join();
+  for (const [name, want] of [['Poblano lasagna', 'mexican'], ['Italian sliders', 'italian'], ['Korean beef tacos', 'korean'], ['Greek chicken bowl', 'mediterranean'], ['Chili', 'american'], ['Thai green curry', 'thai'], ['Chicken tikka masala', 'indian'], ['French onion soup', 'french'], ['Mystery dish', 'other']]) a.equal(c(name), want, name);
+  a.equal(c('Beef noodles', 'Hoisin sauce'), 'chinese'); a.equal(c('Glazed salmon', 'Soy sauce', 'Edamame'), 'japanese');
+  a.deepEqual(cuisinesOf({ name: 'Chili', cuisines: ['mexican'] }), ['mexican']); a.deepEqual(cuisinesOf({ name: 'Chili', cuisines: [] }), ['other']);
+  a.deepEqual(typesOf({ name: 'x', types: ['mexican'] }), ['taco']);
+});

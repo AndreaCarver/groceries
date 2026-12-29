@@ -87,7 +87,8 @@ p{margin:0}
 .chips .on{background:var(--go);--cut:var(--go);color:#fff}.chips .on .ico{color:#fff}
 .chips.line{flex-wrap:nowrap;overflow-x:auto;margin:0 -14px 8px;padding:0 14px}.chips.line button{flex:none}
 .hint{background:var(--mist);border-radius:14px;min-height:52px;width:100%;font-weight:600;padding:0 16px;margin-bottom:4px}
-[data-key=finder]{margin-bottom:14px}[data-key=look]>div{flex:1;min-width:0}[data-key=look] button{font-size:16px;white-space:nowrap}@media(max-width:360px){[data-key=look] button{font-size:14px}}
+[data-key=finder]{margin-bottom:14px}.pickrow{display:flex;align-items:center;margin-bottom:8px}.pickrow>b{width:72px;flex:none;font-weight:500;font-size:16px;color:var(--soft)}.pickrow>div{flex:1;min-width:0}.pickrow .chips.line{margin:0 -14px 0 0;padding:0 14px 0 0}.pickrow .seg button{font-size:16px;white-space:nowrap}
+@media(max-width:360px){.pickrow>b{width:62px;font-size:15px}.pickrow .seg button{font-size:15px}}
 
 /* sheets */
 #over:empty{display:none}#over{position:fixed;inset:0;z-index:10;background:#3b2a3580;display:flex;align-items:flex-end;justify-content:center}
@@ -114,15 +115,49 @@ textarea.in{min-height:110px;resize:vertical;display:block}
 .flex{display:flex;gap:10px;align-items:center}
 .big{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.big button,.big label{background:var(--card);border-radius:14px;min-height:98px;font-weight:600;display:grid;place-content:center;text-align:center;cursor:pointer}.big b{font-size:32px;display:block;color:var(--lav)}
 .now{font-size:28px;display:flex;gap:8px}
-.swipe{flex:1;display:grid;place-items:center;min-height:0;touch-action:none}.card{width:min(100%,400px);background:var(--card);border-radius:20px;overflow:hidden;box-shadow:0 6px 24px #3b2a3522;user-select:none;-webkit-user-select:none}.card .pic{aspect-ratio:1;pointer-events:none}.card p{padding:18px;font-size:23px;font-weight:600;text-align:center}
-.vote{display:flex;justify-content:center;gap:40px;padding:18px 0}.vote button{width:76px;height:76px;border-radius:50%;background:var(--card);font-size:32px;display:grid;place-items:center;color:var(--soft)}.vote button+button{background:var(--go);color:#fff}
+.swiping{display:flex;flex-direction:column;overflow:hidden}.count{margin-left:auto;color:var(--soft);font-weight:500;padding-right:4px}
+.swipe{flex:1;display:grid;place-items:center;min-height:0;touch-action:none}
+.card{--yes:0;--no:0;grid-area:1/1;position:relative;width:min(100%,400px,52dvh);background:var(--card);border-radius:20px;overflow:hidden;box-shadow:0 6px 24px #3b2a3522;user-select:none;-webkit-user-select:none;transform:scale(.94) translateY(16px);transition:transform .2s}
+.card[data-card]{transform:none;cursor:grab}.card.grabbed{transition:none}.card.off{transition:transform .4s ease-in;pointer-events:none}
+.card .pic{aspect-ratio:1;pointer-events:none}.card p{padding:16px;font-size:23px;font-weight:600;text-align:center}
+/* the whole card tints and gets a big stamp */
+.card:before,.card:after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none}.card:before{background:var(--sage);opacity:calc(var(--yes)*.55)}.card:after{background:var(--ink);opacity:calc(var(--no)*.6)}
+.stamp{position:absolute;z-index:2;top:22px;display:flex;align-items:center;gap:9px;padding:9px 20px;border-radius:14px;border:4px solid #fff;color:#fff;font-size:32px;font-weight:700;line-height:1;pointer-events:none}
+.stamp.yes{left:18px;background:var(--sage);opacity:var(--yes);transform:rotate(-12deg)}.stamp.no{right:18px;background:var(--ink);opacity:var(--no);transform:rotate(12deg)}
+.vote{display:flex;justify-content:center;align-items:flex-start;gap:30px;padding:16px 0 0}.vote button{font-weight:600;font-size:16px;min-width:76px}.vote span{width:76px;height:76px;margin:0 auto 5px;border-radius:50%;background:var(--ink);color:#fff;font-size:32px;display:grid;place-items:center;transition:transform .15s}
+.vote [data-v="1"] span{background:var(--sage)}.vote .hot span{transform:scale(1.18);transform-origin:50% 100%}.vote .undo{color:var(--soft);font-weight:500}.vote .undo span{width:50px;height:50px;margin:13px auto;margin-bottom:18px;background:var(--card);color:var(--ink);font-size:20px}.undo:disabled{opacity:.35;cursor:default}
+.badge{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:17px;flex:none;margin-right:8px;background:var(--ink)}.badge.yes{background:var(--sage)}
+.put{min-height:36px;border-radius:99px;padding:0 14px;margin-right:6px;display:flex;align-items:center;gap:6px;font-weight:600;background:var(--haze);color:var(--go);flex:none}.put.on{background:var(--go);color:#fff}
 .center{min-height:75dvh;display:grid;place-content:center;justify-items:center;gap:20px;text-align:center}.none{font-size:72px;color:var(--lilac)}
 .hello{position:relative;width:190px;height:190px;border-radius:50%;overflow:hidden;display:block}
 #toast{position:fixed;left:50%;bottom:calc(144px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20}#toast div{background:var(--ink);color:#fff;border-radius:99px;padding:8px 18px;display:flex;align-items:center;gap:12px;font-weight:500;min-height:46px;white-space:nowrap;max-width:94vw}#toast span{overflow:hidden;text-overflow:ellipsis}#toast button{color:var(--lilac);font-weight:600;padding:8px 0 8px 8px}
 .drag{touch-action:none;cursor:grab;font-size:20px;color:var(--soft);width:36px;height:52px;flex:none;display:grid;place-items:center}.moving{opacity:.5}
 
+/* Andrea's look: one hue, terracotta, on neutrals. Solid = the next thing to do (one per screen),
+   tint = selected or added, gray = finished or in the background. The other colors are switched off here. */
+[data-look=andrea]{--bg:#f7f5f3;--ink:#2b2624;--soft:#6b6461;--line:#e9e5e2;--haze:#ece8e5;--tint:#f8e4da;--deep:#96411f;
+  --lav:#2b2624;--lilac:#d9d3cf;--sage:var(--terra);--moss:#b9b1ad;--mist:#ece8e5;--clay:#d9d3cf;--blush:#ece8e5;--red:var(--terra)}
+[data-look=andrea] main{padding-top:calc(16px + env(safe-area-inset-top))}[data-look=andrea] main:before{content:none}
+[data-look=andrea] .g{color:#857d79}
+/* selected or added */
+[data-look=andrea] :is(.round.on,.chips .on,.go.added,.put.on){background:var(--tint);--cut:var(--tint);color:var(--deep);box-shadow:inset 0 0 0 2px var(--terra)}
+[data-look=andrea] .chips .on .ico{color:inherit}[data-look=andrea] .seg .on{color:var(--deep)}
+[data-look=andrea] #nav .on{color:var(--deep)}[data-look=andrea] #nav .on b{background:var(--tint);--cut:var(--tint);color:var(--deep)}[data-look=andrea] #nav i{background:var(--ink)}
+/* finished */
+[data-look=andrea] .off .box{background:#857d79;border-color:#857d79}
+/* quiet buttons */
+[data-look=andrea] :is(.add span,.all,.plus,.put:not(.on),.go.quiet){color:var(--ink)}[data-look=andrea] .on>.add span{color:#fff}
+[data-look=andrea] .all{background:var(--haze);border-radius:99px;padding:0 16px;min-height:40px}
+[data-look=andrea] .week button{background:var(--card);--cut:var(--card)}[data-look=andrea] .hint{background:var(--card)}[data-look=andrea] .emo{border-color:#c6beba}[data-look=andrea] .big b{color:var(--soft)}
+/* adding an item is the main thing only when no other main button is showing */
+[data-look=andrea] .fab{background:var(--go)}[data-look=andrea] .go:not(.quiet)+.fab{background:var(--card);color:var(--ink)}
+/* labels and posters */
+[data-look=andrea] .steps>li:before{background:var(--haze);color:var(--ink)}[data-look=andrea] .store{background:var(--ink)!important}[data-look=andrea] .num{background:var(--haze);color:var(--ink)}
+[data-look=andrea] .art{background:#ece8e5;color:#756d69;--cut:#dfd9d5}[data-look=andrea] .art .b1{fill:#dfd9d5}[data-look=andrea] .art .b2{fill:none}
+[data-look=andrea] #over{background:#2b262480}
+
 /* loading: a whisk going round a bowl */
 .mixing{width:120px;height:120px;overflow:visible}.mixing .s{fill:none;stroke:var(--lav);stroke-width:2.6}.mixing rect{fill:var(--lav)}.mixing .bo{fill:var(--terra)}.mixing .li{fill:none;stroke:var(--clay);stroke-width:3;stroke-linecap:round}
 .wh{animation:mix 1.1s linear infinite;transform-origin:48px 10px}
 @keyframes mix{0%,100%{transform:translate(-13px,0) rotate(9deg)}25%{transform:translate(0,4px)}50%{transform:translate(13px,0) rotate(-9deg)}75%{transform:translate(0,-4px)}}
-@media(prefers-reduced-motion:reduce){.wh{animation-duration:5s}}
+@media(prefers-reduced-motion:reduce){.wh{animation-duration:5s}.card,.card.off,.vote span{transition:none}}

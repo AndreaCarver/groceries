@@ -101,7 +101,8 @@ export function sections(rows, aisles, useWalmart) {
 }
 
 export const PROTEINS = { chicken: 'Chicken', turkey: 'Turkey', beef: 'Beef', pork: 'Pork', seafood: 'Seafood', meatless: 'Meatless' };
-export const TYPES = { pasta: 'Pasta', soup: 'Soup', sandwich: 'Sandwich', bowl: 'Bowl', mexican: 'Mexican', pizza: 'Pizza', side: 'Side', other: 'Other' };
+export const TYPES = { pasta: 'Pasta', soup: 'Soup', sandwich: 'Sandwich', bowl: 'Bowl', taco: 'Tacos', pizza: 'Pizza', salad: 'Salad', side: 'Side', other: 'Other' };
+export const CUISINES = { italian: 'Italian', mediterranean: 'Mediterranean', mexican: 'Mexican', american: 'American', korean: 'Korean', chinese: 'Chinese', japanese: 'Japanese', thai: 'Thai', vietnamese: 'Vietnamese', indian: 'Indian', french: 'French', other: 'Other' };
 const MEAT = {
   chicken: /\bchicken\b/, turkey: /\bturkey\b/, beef: /\b(beef|steak|brisket)\b/,
   pork: /\b(pork|bacon|ham|sausage|salami|pepperoni|prosciutto|chorizo|carnitas|pancetta)\b/,
@@ -119,22 +120,39 @@ const KIND = {
   soup: /soup|stew|chowder|bisque|ramen|\bpho\b|\bchili\b(?! (oil|crisp|garlic|sauce|lime))/,
   sandwich: /sandwich|burger|slider|sloppy joe|\bsubs?\b|\bwraps?\b|panini|\bmelts?\b|\bblt\b/,
   bowl: /\bbowls?\b|fried rice|stir[ -]?fry|risotto|poke/,
-  mexican: /taco|burrito|enchilada|enfrijolada|quesadilla|fajita|poblano|tostada|nacho|carnitas|chilaquiles|tamale|pozole/,
+  taco: /taco|burrito|enchilada|enfrijolada|quesadilla|fajita|tostada|nacho|carnitas|chilaquiles|tamale/, salad: /salad|slaw/,
   pizza: /pizza|flatbread|calzone/
 };
 /** The types someone picked, or a guess from the name (and rice in the ingredients). */
 export function typesOf(r) {
-  if (r.types) return r.types.length ? r.types : ['other'];
+  if (r.types) { const t = r.types.map(x => x === 'mexican' ? 'taco' : x); return t.length ? t : ['other']; } // Mexican used to be a type
   const n = r.name.toLowerCase().replace(/sweet chili/g, '').replace(/hamburger (soup|stew|casserole|helper)/, '$1'), hit = Object.keys(KIND).filter(k => KIND[k].test(n));
   if (!hit.length && r.items?.some(i => /^(wild-)?rice$/.test(i.ing))) hit.push('bowl');
-  if (!hit.length && /cornbread|garlic bread|salad|slaw|\bfries\b|\bside\b|biscuit|roasted (veg|potato|broccoli|carrot)/.test(n)) hit.push('side');
+  if (!hit.length && /cornbread|garlic bread|\bfries\b|\bside\b|biscuit|roasted (veg|potato|broccoli|carrot)/.test(n)) hit.push('side');
   return hit.length ? hit : ['other'];
 }
-/** Recipes matching {q, protein, type}. Long-uncooked ones come first. */
+// The first match wins, so the more telling names come first.
+const FROM = {
+  korean: /korean|bulgogi|bibimbap|kimchi|gochujang|tteok|japchae/, japanese: /japanese|teriyaki|ramen|sushi|udon|soba|miso|\bpoke\b|katsu|onigiri|tempura/, thai: /\bthai\b|pad (thai|see)|massaman|tom yum/, vietnamese: /vietnam|\bpho\b|banh mi|\bbun cha\b/,
+  chinese: /chinese|dumpling|wonton|lo mein|chow mein|fried rice|kung pao|orange chicken|general tso|mapo|sichuan|szechuan|stir[ -]?fry|chili oil/, indian: /indian|tikka|masala|tandoori|curry|biryani|paneer|\bdal\b|butter chicken|korma/,
+  mediterranean: /mediterranean|greek|gyro|falafel|hummus|shawarma|tzatziki|kebab|kabob|souvlaki|shakshuka|tabbouleh/, mexican: /mexican|taco|burrito|enchilada|enfrijolada|quesadilla|fajita|poblano|tostada|nacho|carnitas|chilaquiles|tamale|pozole|elote|salsa verde/,
+  french: /french (onion|dip)|ratatouille|crepe|quiche|coq au vin|croque|bourguignon|cassoulet|nicoise/, american: /burger|slopp?y joe|^chili$|\b(beef|turkey|bean|white|chicken) chili\b|cornbread|\bbbq\b|barbecue|mac (and|&|n) cheese|meatloaf|pot roast|hot ?dog|\bblt\b|buffalo|chowder|potato.*soup|mashed potato|(chicken|turkey|ham|club) sandwich/,
+  italian: /italian|pasta|spaghetti|lasagna|rigatoni|gnocchi|risotto|pizza|carbonara|alfredo|parmigiana|marinara|bolognese|pesto|minestrone|penne|ziti|ravioli|caprese|calzone|piccata|marsala/
+};
+const HINT = { korean: /gochujang|kimchi/, chinese: /hoisin|oyster sauce|chinese/, thai: /fish sauce|lemongrass|coconut milk/, mexican: /cotija|queso fresco|oaxaca|tortilla/, mediterranean: /feta|tahini|hummus/, japanese: /\bmiso\b|edamame|seaweed|mirin|soy sauce/, italian: /rigatoni|tagliatelle|spaghetti|mozzarella/ };
+/** The cuisines someone picked, or a guess from the name, then from telling ingredients. */
+export function cuisinesOf(r, ings = {}) {
+  if (r.cuisines) return r.cuisines.length ? r.cuisines : ['other'];
+  const n = r.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), items = (r.items || []).map(i => (ings[i.ing]?.name || i.name || '').toLowerCase()).join('|');
+  const hit = Object.keys(FROM).find(k => FROM[k].test(n)) || Object.keys(HINT).find(k => HINT[k].test(items));
+  return [hit || 'other'];
+}
+/** Recipes matching {q, protein, cuisine, type}. Long-uncooked ones come first. */
 export function findRecipes(recipes, ings, f = {}) {
   const words = (f.q || '').toLowerCase().split(/\s+/).filter(Boolean);
   return Object.entries(recipes).filter(([, r]) => {
     if (f.protein && !proteinsOf(r, ings).includes(f.protein)) return false;
+    if (f.cuisine && !cuisinesOf(r, ings).includes(f.cuisine)) return false;
     if (f.type && !typesOf(r).includes(f.type)) return false;
     if (!words.length) return true;
     const text = [r.name, ...(r.items || []).flatMap(i => [ings[i.ing]?.name, ...(ings[i.ing]?.aliases || [])])].join('|').toLowerCase();

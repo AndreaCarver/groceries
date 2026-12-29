@@ -1,5 +1,5 @@
 // Data layer. Live = Firebase. Demo (?demo on localhost) = this browser only.
-import { firebaseConfig } from './config.js?v=8';
+import { firebaseConfig } from './config.js?v=10';
 export const demo = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('demo');
 const V = 'https://www.gstatic.com/firebasejs/13.5.1/firebase-';
 const COLLS = ['recipes', 'ingredients', 'state'];
@@ -30,7 +30,7 @@ async function local() {
   if (!data) { const s = await (await fetch('../private/seed.json')).json(); data = { recipes: s.recipes, ingredients: s.ingredients, state: { current: {}, layout: { aisles: s.aisles } } }; }
   const save = c => { localStorage.demo = JSON.stringify(data); send(c, structuredClone(data[c])); };
   return {
-    signIn: async () => {}, signOut: async () => {}, onUser: cb => cb({ id: 'me', name: 'Me' }),
+    signIn: async () => {}, signOut: async () => {}, onUser: cb => cb({ id: 'me', name: 'Me', photos: location.search.includes('andrea') }),
     listen(cb) { send = cb; COLLS.forEach(c => cb(c, structuredClone(data[c]), false)); },
     async patch(c, id, o) { for (const [k, v] of Object.entries(o)) { const p = k.split('.'), last = p.pop(); let t = data[c][id]; for (const x of p) t = t[x] ||= {}; if (v === null) delete t[last]; else t[last] = v; } save(c); },
     async put(c, id, o) { data[c][id] = structuredClone(o); save(c); }, async del(c, id) { delete data[c][id]; save(c); },
