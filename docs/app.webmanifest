@@ -1,0 +1,1 @@
+{"name": "Groceries", "short_name": "Groceries", "id": "/groceries/", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#f6f2f7", "theme_color": "#f6f2f7", "icons": [{"src": "icon.png", "sizes": "180x180", "type": "image/png"}, {"src": "icon.svg", "sizes": "any", "type": "image/svg+xml"}]}
