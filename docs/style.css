@@ -76,7 +76,7 @@ p{margin:0}
 .row{display:flex;align-items:center;min-height:58px;border-bottom:1px solid var(--line);width:100%;text-align:left;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.row:last-child{border:0}
 .row .hit{flex:1;display:flex;align-items:center;gap:10px;padding:6px 4px 6px 12px;min-height:58px;text-align:left;min-width:0}
 .row em{font-size:29px;width:36px;display:grid;place-items:center;flex:none}
-.row .t{flex:1;min-width:0;font-weight:500;overflow-wrap:anywhere}.row small{display:block;color:var(--soft);font-size:15px}.row small .ico{font-size:18px}
+.row .t{flex:1;min-width:0;font-weight:500;overflow-wrap:anywhere}.row small{display:block;color:var(--soft);font-size:15px}.qty{flex:none;max-width:38%;overflow-wrap:anywhere;text-align:right;color:var(--soft);line-height:1.2}.qty:empty{display:none}.off .qty{opacity:.6}
 .box{width:28px;height:28px;border-radius:50%;border:2px solid var(--moss);flex:none;display:grid;place-items:center;color:#fff;font-size:15px}.off .box{background:var(--sage);border-color:var(--sage)}
 .off .t{color:var(--soft);text-decoration:line-through}.off em{opacity:.4}
 .more{width:46px;height:58px;color:var(--soft);font-size:20px;flex:none;display:grid;place-items:center}
@@ -114,7 +114,7 @@ textarea.in{min-height:110px;resize:vertical;display:block}
 .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:7px}.picks button{height:54px;border-radius:12px;background:var(--card);--cut:var(--card);font-size:31px;display:grid;place-items:center}.picks .on{box-shadow:0 0 0 3px var(--go)}
 .flex{display:flex;gap:10px;align-items:center}
 .big{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.big button,.big label{background:var(--card);border-radius:14px;min-height:98px;font-weight:600;display:grid;place-content:center;text-align:center;cursor:pointer}.big b{font-size:32px;display:block;color:var(--lav)}
-.now{font-size:28px;display:flex;gap:8px}
+.now{font-weight:600;min-width:0}
 .swiping{display:flex;flex-direction:column;overflow:hidden}.count{margin-left:auto;color:var(--soft);font-weight:500;padding-right:4px}
 .swipe{flex:1;display:grid;place-items:center;min-height:0;touch-action:none}
 .card{--yes:0;--no:0;grid-area:1/1;position:relative;width:min(100%,400px,52dvh);background:var(--card);border-radius:20px;overflow:hidden;box-shadow:0 6px 24px #3b2a3522;user-select:none;-webkit-user-select:none;transform:scale(.94) translateY(16px);transition:transform .2s}

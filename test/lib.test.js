@@ -73,3 +73,12 @@ test('cuisine: a pick wins, then the name, then telling ingredients', () => {
   a.deepEqual(cuisinesOf({ name: 'Chili', cuisines: ['mexican'] }), ['mexican']); a.deepEqual(cuisinesOf({ name: 'Chili', cuisines: [] }), ['other']);
   a.deepEqual(typesOf({ name: 'x', types: ['mexican'] }), ['taco']);
 });
+
+import { symOf, NAMES } from '../docs/icons.js';
+test('every symbol a name or emoji can lead to has been drawn', () => {
+  const src = fs.readFileSync(new URL('../docs/icons.js', import.meta.url), 'utf8');
+  const part = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
+  const used = [...part('const RULES', '}).filter').matchAll(/(\w+): \//g), ...part('const EMO', '}).flatMap').matchAll(/(\w+): '/g)].map(m => m[1]);
+  a.ok(used.length > 100); a.deepEqual([...new Set(used)].filter(k => !NAMES.includes(k)), []);
+  for (const n of ['Oaxaca cheese', 'Queso fresco', 'Shredded pepper jack', 'Cream cheese']) a.equal(symOf({ name: n }), 'cheese');
+});
