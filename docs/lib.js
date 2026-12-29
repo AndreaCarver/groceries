@@ -1,8 +1,8 @@
 // Pure logic: no DOM, no Firebase.
 export const STORES = {
-  stater: { name: 'Stater Bros', color: '#c8202f' }, tj: { name: "Trader Joe's", color: '#9a4a12' },
-  costco: { name: 'Costco', color: '#0a5ea8' }, ranch99: { name: 'Ranch 99', color: '#17803d' },
-  walmart: { name: 'Walmart', color: '#1565d8' }
+  stater: { name: 'Stater Bros', color: '#b5532f' }, tj: { name: "Trader Joe's", color: '#8a3d3d' },
+  costco: { name: 'Costco', color: '#5d4c86' }, ranch99: { name: 'Ranch 99', color: '#56704d' },
+  walmart: { name: 'Walmart', color: '#7c68a6' }
 };
 export const slug = s => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 
@@ -95,13 +95,13 @@ export function sections(rows, aisles, useWalmart) {
   const out = [], byName = (a, b) => a.name.localeCompare(b.name);
   const st = rows.filter(r => storeOf(r) === 'stater'), known = new Set(aisles.map(a => a.id));
   for (const a of aisles) { const x = st.filter(r => r.aisle === a.id); if (x.length) out.push({ store: 'stater', aisle: a, rows: x.sort(byName) }); }
-  const lost = st.filter(r => !known.has(r.aisle)); if (lost.length) out.push({ store: 'stater', aisle: { id: '', emoji: '❓', name: 'Which aisle?', num: '' }, rows: lost.sort(byName) });
+  const lost = st.filter(r => !known.has(r.aisle)); if (lost.length) out.push({ store: 'stater', aisle: { id: '', name: 'Which aisle?', num: '' }, rows: lost.sort(byName) });
   for (const s of Object.keys(STORES).slice(1)) { const x = rows.filter(r => storeOf(r) === s); if (x.length) out.push({ store: s, rows: x.sort(byName) }); }
   return out;
 }
 
-export const PROTEINS = { chicken: '🐔 Chicken', turkey: '🦃 Turkey', beef: '🥩 Beef', pork: '🐖 Pork', seafood: '🐟 Seafood', meatless: '🌱 Meatless' };
-export const TYPES = { pasta: '🍝 Pasta', soup: '🍲 Soup', sandwich: '🥪 Sandwich', bowl: '🍚 Bowl', mexican: '🌮 Mexican', pizza: '🍕 Pizza', side: '🥗 Side', other: '🍽️ Other' };
+export const PROTEINS = { chicken: 'Chicken', turkey: 'Turkey', beef: 'Beef', pork: 'Pork', seafood: 'Seafood', meatless: 'Meatless' };
+export const TYPES = { pasta: 'Pasta', soup: 'Soup', sandwich: 'Sandwich', bowl: 'Bowl', mexican: 'Mexican', pizza: 'Pizza', side: 'Side', other: 'Other' };
 const MEAT = {
   chicken: /\bchicken\b/, turkey: /\bturkey\b/, beef: /\b(beef|steak|brisket)\b/,
   pork: /\b(pork|bacon|ham|sausage|salami|pepperoni|prosciutto|chorizo|carnitas|pancetta)\b/,
