@@ -1,5 +1,5 @@
 // Data layer. Live = Firebase. Demo (?demo on localhost) = this browser only.
-import { firebaseConfig } from './config.js?v=6';
+import { firebaseConfig } from './config.js?v=8';
 export const demo = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('demo');
 const V = 'https://www.gstatic.com/firebasejs/13.5.1/firebase-';
 const COLLS = ['recipes', 'ingredients', 'state'];
@@ -16,7 +16,7 @@ async function live() {
     // Popup, not redirect: redirect sign-in breaks when the site isn't on Firebase's own domain.
     signIn: () => A.signInWithPopup(auth, new A.GoogleAuthProvider().setCustomParameters({ prompt: 'select_account' })),
     signOut: () => A.signOut(auth),
-    onUser: cb => A.onAuthStateChanged(auth, u => { stops.forEach(f => f()); stops = []; cb(u && { id: u.uid, name: u.displayName }); }),
+    onUser: cb => A.onAuthStateChanged(auth, u => { stops.forEach(f => f()); stops = []; cb(u && { id: u.uid, name: u.displayName, photos: /^andrea/i.test(u.email || '') }); }),
     listen(cb, fail) { stops = COLLS.map(c => F.onSnapshot(F.collection(db, c), s => cb(c, Object.fromEntries(s.docs.map(d => [d.id, d.data()])), s.metadata.fromCache), fail)); },
     patch: (c, id, o) => F.updateDoc(F.doc(db, c, id), Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === null ? F.deleteField() : v]))),
     put: (c, id, o) => F.setDoc(F.doc(db, c, id), o),

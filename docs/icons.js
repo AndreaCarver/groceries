@@ -11,7 +11,7 @@ const PEAR = 'M16 4c3 0 4.500 2.500 5 6 .6 4 4.500 6 4.500 11 0 5.500-4.500 8-9.
 const BOTTLE = P('M13 2h6v3h-6zM13 6.500h6V11c0 2.500 5 3.500 5 8v8c0 1.200-.8 2-2 2H10c-1.200 0-2-.8-2-2v-8c0-4.500 5-5.500 5-8z');
 const wave = y => `M3 ${y}c3-4 5-4 6.500 0s3.500 4 6.500 0 5-4 6.500 0 3.500 4 6.500 0`;
 
-// Food symbols by color family: s = sage, l = lavender, t = terracotta.
+// Food symbols. All show in one color; the groups only set the order in the picker.
 const FOOD = {
   s: {
     leaf: P('M27 5C12 3 4 11 5 24c0 1 .5 2 1 2.500C19 28 28 20 27 5z') + K('M5 28 20 12M12 20.500V13M12 20.500h7.500'),
@@ -130,8 +130,7 @@ const FOOD = {
     spoon: turn(35, E(16, 8.500, 6, 7.500) + R(14.500, 14, 3, 17, 1.500) + K('M12.800 9c0-2.500 1-4 2.500-5'))
   }
 };
-const ALL = {}, TONE = {};
-for (const [t, set] of Object.entries(FOOD)) for (const [k, v] of Object.entries(set)) { ALL[k] = v; TONE[k] = t; }
+const ALL = Object.assign({}, ...Object.values(FOOD));
 export const NAMES = Object.keys(ALL);
 
 // What an ingredient or dish is called decides its symbol. The first match wins.
@@ -168,7 +167,7 @@ const chosen = g => ALL[g?.sym] && g.sym;
 /** Symbol name for an ingredient or recipe: the one someone picked, else by name, else by what was imported. */
 export const symOf = g => chosen(g) || byName(g) || byEmoji(g) || 'basket';
 export const aisleSym = a => chosen(a) || byEmoji(a) || byName(a) || 'basket';
-export const glyph = k => S(ALL[k] || ALL.basket, ' t' + (TONE[k] || 't'));
+export const glyph = k => S(ALL[k] || ALL.basket, ' g');
 export const icon = g => glyph(symOf(g));
 
 // Buttons and signs.

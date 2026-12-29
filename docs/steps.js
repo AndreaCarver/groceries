@@ -1,5 +1,5 @@
 // Works out which ingredients, and how much of each, every step uses.
-import { amount, unitOf, parseLine } from './lib.js?v=6';
+import { amount, unitOf, parseLine } from './lib.js?v=8';
 const N = '(?:\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d*\\.\\d+|\\d+\\s*[½⅓⅔¼¾⅛⅜⅝⅞]|\\d+|[½⅓⅔¼¾⅛⅜⅝⅞])';
 const FILL = '(?:\\s+(?:of|the|more|extra|fresh|chopped|minced|melted|softened|diced|sliced|shredded|large|small))*';
 const BEFORE = new RegExp(`(${N})(?:\\s+([a-zA-Z]+))?${FILL}\\s+$`), HALF = new RegExp(`\\bhalf${FILL}\\s+$`, 'i'), REST = new RegExp(`\\b(?:rest|last|remaining|leftover)${FILL}\\s+$`, 'i');

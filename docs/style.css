@@ -22,7 +22,7 @@ p{margin:0}
 .ico .s,.art .s{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .ico .k,.art .k{fill:none;stroke:var(--cut);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .ico .c,.art .c{fill:var(--cut)}.ico .o,.art .o{stroke:var(--cut);stroke-width:1.7}
-.ts{color:var(--sage)}.tl{color:var(--lav)}.tt{color:var(--terra)}
+.g{color:var(--lav)}
 #app,.sheet{--cut:var(--bg)}
 .rows,.uses,.tile,.round,.big>*,.in,.card,#nav{--cut:var(--card)}
 

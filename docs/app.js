@@ -1,8 +1,8 @@
-import { connect, demo } from './db.js?v=6';
-import { STORES, slug, amount, multipliers, defaultMult, match, parseLine, lineOf, buildList, sections, unitOf, PROTEINS, TYPES, proteinsOf, typesOf, findRecipes } from './lib.js?v=6';
-import { morph } from './morph.js?v=6';
-import { cook } from './steps.js?v=6';
-import { icon, glyph, ui, art, whisking, symOf, aisleSym, NAMES } from './icons.js?v=6';
+import { connect, demo } from './db.js?v=8';
+import { STORES, slug, amount, multipliers, defaultMult, match, parseLine, lineOf, buildList, sections, unitOf, PROTEINS, TYPES, proteinsOf, typesOf, findRecipes } from './lib.js?v=8';
+import { morph } from './morph.js?v=8';
+import { cook } from './steps.js?v=8';
+import { icon, glyph, ui, art, whisking, symOf, aisleSym, NAMES } from './icons.js?v=8';
 
 const SYM = { chicken: 'chicken', turkey: 'drumstick', beef: 'steak', pork: 'bacon', seafood: 'fish', meatless: 'leaf', pasta: 'pasta', soup: 'soup', sandwich: 'sandwich', bowl: 'rice', mexican: 'taco', pizza: 'pizza', side: 'salad', other: 'spoon' };
 const $ = s => document.querySelector(s);
@@ -38,7 +38,9 @@ function toast(text, undo) {
 
 /* ---------- pieces ---------- */
 const broken = new Set();
-const pic = r => `<div class="pic">${art(r)}${pref.view === 'photo' && safeUrl(r.img) && !broken.has(r.img) ? `<img src="${esc(r.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</div>`;
+// Andrea starts with photos, Kass with graphics; tapping the switch overrides that on this phone.
+const view = () => pref.view || (user?.photos ? 'photo' : 'art');
+const pic = r => `<div class="pic">${art(r)}${view() === 'photo' && safeUrl(r.img) && !broken.has(r.img) ? `<img src="${esc(r.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</div>`;
 document.addEventListener('error', e => { if (e.target.tagName === 'IMG') { broken.add(e.target.getAttribute('src')); e.target.remove(); } }, true);
 const seg = (act, opts, on) => `<div class="seg">${opts.map(([v, l]) => `<button data-do="${act}" data-v="${v}" class="${v == on ? 'on' : ''}" aria-pressed="${v == on}">${l}</button>`).join('')}</div>`;
 const mults = (rid, m) => `<div class="seg">${multipliers(D.recipes[rid].serves || 4).map(x => `<button data-do="mult" data-id="${rid}" data-v="${x}" class="${x == m ? 'on' : ''}" aria-pressed="${x == m}">${x}x</button>`).join('')}</div>`;
@@ -52,7 +54,7 @@ const found = (f = find || {}) => findRecipes(D.recipes, D.ingredients, f);
 // Only offers buttons that lead somewhere, given everything else that's chosen.
 const facet = (k, all, of) => { const n = new Set(found({ ...find, [k]: '' }).flatMap(([, r]) => of(r))), show = Object.keys(all).filter(x => n.has(x) || find[k] === x);
   return show.length ? `<div class="chips line" data-key="${k}">${show.map(x => `<button data-key="${x}" data-do="facet" data-id="${k}" data-v="${x}" class="${find[k] === x ? 'on' : ''}" aria-pressed="${find[k] === x}">${glyph(SYM[x])}${all[x]}</button>`).join('')}</div>` : ''; };
-const finder = () => `<div data-key="finder"><input class="in" id="rq" type="search" placeholder="Name or ingredient" aria-label="Search recipes" value="${esc(find.q)}" autocomplete="off" enterkeyhint="search" style="margin-bottom:10px">${facet('protein', PROTEINS, r => proteinsOf(r, D.ingredients))}${facet('type', TYPES, typesOf)}<div class="flex" data-key="look"><div>${seg('sort', [['', 'Mixed'], ['genre', 'By genre']], pref.sort)}</div><div>${seg('view', [['', 'Graphics'], ['photo', 'Photos']], pref.view)}</div></div></div>`;
+const finder = () => `<div data-key="finder"><input class="in" id="rq" type="search" placeholder="Name or ingredient" aria-label="Search recipes" value="${esc(find.q)}" autocomplete="off" enterkeyhint="search" style="margin-bottom:10px">${facet('protein', PROTEINS, r => proteinsOf(r, D.ingredients))}${facet('type', TYPES, typesOf)}<div class="flex" data-key="look"><div>${seg('sort', [['', 'Mixed'], ['genre', 'By genre']], pref.sort)}</div><div>${seg('view', [['art', 'Graphics'], ['photo', 'Photos']], view())}</div></div></div>`;
 const tile = ([id, r]) => { const m = (cur().meals || {})[id]; return `<div data-key="${id}" class="tile ${m ? 'on' : ''}"><button class="pic" data-do="open" data-id="${id}" aria-label="Open ${esc(r.name)}">${pic(r).replace(/^<div class="pic">|<\/div>$/g, '')}</button>${isMatch(id) ? `<span class="love">${ui('heart')}</span>` : ''}<button class="add" data-do="meal" data-id="${id}" aria-label="${m ? 'Remove' : 'Add'} ${esc(r.name)}"><span>${ui(m ? 'check' : 'plus')}</span></button>${m ? stepper(id, m) : ''}<button class="name" data-do="open" data-id="${id}"><span>${esc(r.name)}${r.items?.length ? '' : ' ' + ui('pencil')}</span></button></div>`; };
 const grid = l => `<div data-key="grid" class="grid">${l.map(tile).join('')}</div>`;
 const byGenre = l => Object.keys(TYPES).map(t => [t, l.filter(([, r]) => (typesOf(r).includes(find?.type) ? find.type : typesOf(r)[0]) === t)]).filter(x => x[1].length).map(([t, x]) => `<h2 data-key="h-${t}">${glyph(SYM[t])}${TYPES[t]}</h2><div data-key="g-${t}" class="grid">${x.map(tile).join('')}</div>`).join('');
